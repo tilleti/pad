@@ -1,0 +1,116 @@
+// Spike 1 (Phase 0): key-input tester. THROWAWAY CODE.
+//
+// Puts the terminal in raw mode and shows what tcell delivers for every key
+// press, so we learn which keys PAD can rely on in which terminals.
+// Esc pressed twice quickly exits. Every event is also appended to a log file
+// (keyinput-<timestamp>.log in the current directory) for pasting into
+// docs/spikes/key-input.md.
+//
+// Run:  go mod tidy && go run ./spikes/keyinput
+// Note: the API calls below target tcell v3 and have not been compiled yet;
+// if the compiler complains, paste the error back.
+package main
+
+import (
+	"fmt"
+	"os"
+	"time"
+
+	"github.com/gdamore/tcell/v3"
+)
+
+var checklist = []string{
+	"Ctrl+N  Ctrl+P  Ctrl+S  Ctrl+W  Ctrl+F  Ctrl+Z  Ctrl+Y  Ctrl+X  Ctrl+C  Ctrl+V  Ctrl+A  Ctrl+Q",
+	"Ctrl+H  Ctrl+R  Ctrl+I  Ctrl+M  Ctrl+[   (ambiguity checks: Backspace, Tab, Enter, Esc)",
+	"Ctrl+Shift+F  Ctrl+Shift+P  Ctrl+Tab  Ctrl+Shift+Tab",
+	"Alt+Left  Alt+Right  Alt+Up  Alt+Down  Alt+letter",
+	"Shift+arrows  Ctrl+arrows  Home  End  PgUp  PgDn  Delete  Insert",
+	"F1 .. F12",
+	"Also try: paste some text (bracketed paste), and resize the window.",
+	"Esc twice quickly = quit",
+}
+
+func main() {
+	screen, err := tcell.NewScreen()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "NewScreen:", err)
+		os.Exit(1)
+	}
+	if err := screen.Init(); err != nil {
+		fmt.Fprintln(os.Stderr, "Init:", err)
+		os.Exit(1)
+	}
+	defer screen.Fini()
+
+	logName := fmt.Sprintf("keyinput-%s.log", time.Now().Format("20060102-150405"))
+	logFile, err := os.Create(logName)
+	if err != nil {
+		screen.Fini()
+		fmt.Fprintln(os.Stderr, "log file:", err)
+		os.Exit(1)
+	}
+	defer logFile.Close()
+	fmt.Fprintf(logFile, "# TERM=%s TERM_PROGRAM=%s COLORTERM=%s\n",
+		os.Getenv("TERM"), os.Getenv("TERM_PROGRAM"), os.Getenv("COLORTERM"))
+
+	var lines []string
+	var lastEsc time.Time
+
+	draw := func() {
+		screen.Clear()
+		w, h := screen.Size()
+		put := func(y int, s string) {
+			x := 0
+			for _, r := range s {
+				if x >= w {
+					break
+				}
+				screen.SetContent(x, y, r, nil, tcell.StyleDefault)
+				x++
+			}
+		}
+		put(0, "PAD key-input tester. Log: "+logName)
+		y := 2
+		for _, c := range checklist {
+			put(y, c)
+			y++
+		}
+		y++
+		start := 0
+		if room := h - y; len(lines) > room && room > 0 {
+			start = len(lines) - room
+		}
+		for _, l := range lines[start:] {
+			if y >= h {
+				break
+			}
+			put(y, l)
+			y++
+		}
+		screen.Show()
+	}
+
+	draw()
+	for {
+		ev := screen.PollEvent()
+		switch e := ev.(type) {
+		case *tcell.EventKey:
+			line := fmt.Sprintf("%s  key=%d  mods=%d",
+				e.Name(), int(e.Key()), int(e.Modifiers()))
+			lines = append(lines, line)
+			fmt.Fprintf(logFile, "%s  %s\n", time.Now().Format("15:04:05.000"), line)
+			if e.Key() == tcell.KeyEscape {
+				if time.Since(lastEsc) < 600*time.Millisecond {
+					return
+				}
+				lastEsc = time.Now()
+			}
+		case *tcell.EventResize:
+			screen.Sync()
+			msg := "(resize event)"
+			lines = append(lines, msg)
+			fmt.Fprintf(logFile, "%s  %s\n", time.Now().Format("15:04:05.000"), msg)
+		}
+		draw()
+	}
+}
