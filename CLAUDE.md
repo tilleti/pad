@@ -4,14 +4,15 @@
 
 ## Session start checklist
 
+0. Read `docs/STATUS.md` first: current state, findings and next steps.
 1. Read `README.md`, then `docs/decisions.md` (source of truth), then `docs/roadmap.md`.
 2. Anything in `docs/assumptions-and-open-questions.md` is NOT decided. If a task depends on one, ask; do not silently decide.
 3. Anything in `docs/archive/` is provenance only. Never treat it as a requirement.
-4. Work only on the current roadmap phase. Current phase: **Phase 0 (spikes, spec drafted in `docs/spikes/phase-0.md`, no code yet)**. Update this line when the phase changes.
+4. Work only on the current roadmap phase. Current phase: **Phase 0 (spikes; spec in `docs/spikes/phase-0.md`, spike 1 in progress)**. Update this line when the phase changes.
 
 ## Project state
 
-- Design phase complete; no Go code yet (no `go.mod`, no CI).
+- Design phase complete. Phase 0 in progress on branch `phase-0`: key-input spike partly done (see `docs/STATUS.md`). No production code yet; no CI.
 - License: MIT (see `LICENSE`).
 - Owner is comfortable with Python and basic programming, not a Go expert: explain non-obvious Go idioms briefly in PR descriptions.
 
