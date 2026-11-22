@@ -7,8 +7,8 @@
 // docs/spikes/key-input.md.
 //
 // Run:  go mod tidy && go run ./spikes/keyinput
-// Note: the API calls below target tcell v3 and have not been compiled yet;
-// if the compiler complains, paste the error back.
+// Note: written against tcell v3.6.0 (Screen.EventQ, EventKey.Str/Pressed/Repeat).
+// If the compiler complains, paste the error back.
 package main
 
 import (
@@ -90,13 +90,16 @@ func main() {
 		screen.Show()
 	}
 
+	screen.EnablePaste()
+	fmt.Fprintf(logFile, "# keyboard protocol: %v\n", screen.KeyboardProtocol())
+	lines = append(lines, fmt.Sprintf("keyboard protocol: %v", screen.KeyboardProtocol()))
+
 	draw()
-	for {
-		ev := screen.PollEvent()
+	for ev := range screen.EventQ() {
 		switch e := ev.(type) {
 		case *tcell.EventKey:
-			line := fmt.Sprintf("%s  key=%d  mods=%d",
-				e.Name(), int(e.Key()), int(e.Modifiers()))
+			line := fmt.Sprintf("%s  key=%d  str=%q  mods=%d  pressed=%v  repeat=%d",
+				e.Name(), int(e.Key()), e.Str(), int(e.Modifiers()), e.Pressed(), e.Repeat())
 			lines = append(lines, line)
 			fmt.Fprintf(logFile, "%s  %s\n", time.Now().Format("15:04:05.000"), line)
 			if e.Key() == tcell.KeyEscape {
@@ -108,6 +111,10 @@ func main() {
 		case *tcell.EventResize:
 			screen.Sync()
 			msg := "(resize event)"
+			lines = append(lines, msg)
+			fmt.Fprintf(logFile, "%s  %s\n", time.Now().Format("15:04:05.000"), msg)
+		default:
+			msg := fmt.Sprintf("(other event: %T)", ev)
 			lines = append(lines, msg)
 			fmt.Fprintf(logFile, "%s  %s\n", time.Now().Format("15:04:05.000"), msg)
 		}
