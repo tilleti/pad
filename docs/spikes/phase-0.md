@@ -69,8 +69,20 @@ Spikes 2 and 3 are independent of spike 1 and can be run by separate agents in p
 - Decide the Go module path (suggested: `github.com/tilleti/pad`, matching the remote) and minimum Go version.
 - CI is not needed for Phase 0; it is the first task of Phase 1.
 
-## Open items for the owner
+## Decisions (2026-11-22)
 
-- Confirm the terminal matrix, and which Windows and Linux machines are available for testing.
-- Confirm the module path.
-- Should the spikes be committed to `main` or kept on a `phase-0` branch? Suggested: a `phase-0` branch, merged once the write-ups are done, so throwaway code does not pollute history.
+- **Test machines:** Mac only for now. Windows Terminal and Linux terminal-emulator results are deferred; spikes record "untested" for those cells rather than guessing. Linux filesystem and clipboard behavior can be approximated with a container (see below).
+- **Module path:** `github.com/tilleti/pad` (D-30).
+- **Branch:** all Phase 0 work happens on the `phase-0` branch, merged to `main` when the write-ups are done.
+- **Pace:** one spike at a time, owner reviews each before the next starts. Order: key-input, atomic save, clipboard.
+- **Go:** installed on the owner's Mac. The agent's command shell is a Linux VM that cannot see it, so the owner builds and runs spike code locally.
+
+## Linux and container testing
+
+Apple's `container` tool runs Linux containers as lightweight VMs on Apple silicon Macs (macOS 26 recommended, macOS 15 minimum). It can run Go-built Linux binaries (`GOOS=linux GOARCH=arm64`), so it is useful for:
+
+- **Atomic save and crash-loop test (spike 2):** yes, to check Linux filesystem semantics (ext4/overlayfs) and kill -9 behavior.
+- **Clipboard (spike 3):** only the "no clipboard available" fallback path, since a container has no display or clipboard tool.
+- **Key input (spike 1):** not useful. Keys still come from the Mac terminal; a container does not reproduce Linux terminal emulators.
+
+Windows cannot be run this way; it needs a separate machine or VM later.

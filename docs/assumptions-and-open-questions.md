@@ -34,7 +34,7 @@ These came from the first AI-generated doc set. Treat them as ideas to confirm, 
 
 ## Open questions
 
-1. **License and release:** is PAD personal-only, or published? If published, which license, and which channels (releases, winget, Homebrew tap, Scoop)?
+1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).
 2. **Which terminals and Windows versions to support.** tcell v3 needs Windows 10 build 1703 or newer.
 3. **Mouse support:** confirm scope.
 4. **Theme and colors:** how many themes, light and dark.

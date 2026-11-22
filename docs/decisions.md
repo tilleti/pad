@@ -24,6 +24,8 @@ The source of truth. Every entry here was explicitly discussed and agreed on 202
 | D-11 | Build from scratch, as a side project, with AI agents; use other tools as stopgaps meanwhile | Not forking TTT or Micro |
 | D-12 | Go with tcell (v3) | Learning Rust is not a goal. Chroma for highlighting to start |
 | D-13 | Name: **PAD**, expanded as **Put Anything Down** | |
+| D-29 | PAD is open source under the MIT license (2026-11-22) | `LICENSE` is in the repo. Release channels are still an open question |
+| D-30 | Go module path is `github.com/tilleti/pad` (2026-11-22) | Matches the GitHub remote |
 | D-28 | Build order: Phase 0 spikes, then phases 1 to 5 | See `roadmap.md` |
 
 ## Storage and safety
