@@ -1,6 +1,6 @@
 # Spike 3: clipboard
 
-Tool: `spikes/clipboard` (see its README for the manual checklist). Date: 2026-11-22. **Status: research and tools done; Terminal.app and the Claude desktop terminal panel tested automatically; iTerm2, VS Code, tmux and SSH pending.**
+Tool: `spikes/clipboard` (see its README for the manual checklist). Date: 2026-11-22. **Status: research and tools done; Terminal.app, the Claude desktop terminal panel and the VS Code terminal tested; iTerm2, tmux and SSH not tested (not installed / no host).**
 
 `spikes/clipboard/cmd/osc52probe` runs with no key presses: it writes 16 B to 1 MB via OSC 52, checks the result with `pbpaste`, then sends an OSC 52 read query and waits 2 s for a reply.
 
@@ -32,7 +32,7 @@ The spike has a `native` package: `pbcopy`/`pbpaste` on macOS; `wl-copy`/`wl-pas
 | Terminal.app (488.9) | **No** (clipboard unchanged, all sizes) | **No** (no reply) | n/a | Ignores OSC 52 entirely: PAD needs the native tool here |
 | Claude desktop terminal panel (`claude-desktop`) | **No** | **No** | n/a | Same as Terminal.app |
 | iTerm2 | not installed | | | Needs "Applications in terminal may access clipboard" |
-| VS Code terminal | | | | |
+| VS Code terminal (1.147.0, `vscode`) | **Yes**, exact, all sizes | **Yes**, exact, all sizes | 1 MB tested (no limit hit) | Run by the owner; note tcell drops read replies over 64 KiB unless `OptControlStringLimit` is raised |
 | tmux (inside one of the above) | not installed | | | `set -g set-clipboard on` |
 | Over SSH | no host available | | | |
 | Windows Terminal, Linux | untested | | | |
@@ -44,4 +44,4 @@ The spike has a `native` package: `pbcopy`/`pbpaste` on macOS; `wl-copy`/`wl-pas
 - **OSC 52 read:** best effort only.
 - **Neither works:** internal clipboard, with a one-time notice.
 
-Terminal.app ignoring OSC 52 confirms that native tools must be the local default on macOS. Remaining cells refine the SSH story only.
+Terminal.app ignoring OSC 52 confirms that native tools must be the local default on macOS. VS Code's full support (write and read, 1 MB) means OSC 52 is a solid path over SSH in terminals that implement it. Remaining cells refine the SSH story only.

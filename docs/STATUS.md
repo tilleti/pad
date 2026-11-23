@@ -10,7 +10,7 @@ Phase 0 (cross-OS spikes). All three spike tools exist. Spike 2 is complete (mac
 |---|---|---|---|
 | 1 Key input | `spikes/keyinput` (free-form, and `-guided` checklist that writes a results table) | `docs/spikes/key-input.md` (rex, Terminal.app) | Owner: guided run in iTerm2, VS Code terminal, Terminal.app retest |
 | 2 Atomic save | `spikes/atomicsave` + `.github/workflows/spikes.yml` | `docs/spikes/atomic-save.md` (macOS, iCloud, Windows/Ubuntu/macOS CI, Windows POSIX rename) | Second-device iCloud test (owner, optional) |
-| 3 Clipboard | `spikes/clipboard` | `docs/spikes/clipboard.md` (tcell research, macOS native; Terminal.app and Claude desktop panel ignore OSC 52) | Owner: VS Code terminal (`./bin/osc52probe`); iTerm2/tmux/SSH only if they will be supported |
+| 3 Clipboard | `spikes/clipboard` | `docs/spikes/clipboard.md` (tcell research, macOS native; Terminal.app and Claude desktop panel ignore OSC 52) | VS Code terminal: full OSC 52 read/write to 1 MB. iTerm2/tmux/SSH only if they will be supported |
 
 ## Owner decisions this session (recorded in `docs/spikes/phase-0.md`)
 
