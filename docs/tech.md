@@ -8,6 +8,7 @@
 | **tcell v3** | Pure Go, no CGO. Handles modern keyboard protocols; on Windows it uses VT mode, which requires Windows 10 1703 or newer. v3 replaced the old simulation screen with an in-memory mock terminal used for tests. (D-12) |
 | **Chroma** | Pure-Go syntax highlighting, enough to start. (D-12) |
 | **fsnotify** (`github.com/fsnotify/fsnotify`) | File-change signal for the store, alongside mtime/size polling. BSD-3, CGO-free, widely used. (D-44) |
+| **clipperhouse/uax29** and **clipperhouse/displaywidth** | Grapheme clusters and display width for cursor movement (D-38). MIT, pure Go, already pulled in by tcell |
 | **golang.org/x/sys** | Windows POSIX rename, file locks, Win32 clipboard. BSD-3, Go project. (D-36, D-43, D-44) |
 | **golang.org/x/term** | Raw mode in spike tools; already a tcell dependency. BSD-3, Go project |
 
