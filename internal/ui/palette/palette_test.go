@@ -404,3 +404,22 @@ func TestDrawHighlightDimsUnmatched(t *testing.T) {
 		t.Errorf("unmatched rune style = %v", f.StyleAt(x+2, y))
 	}
 }
+
+func TestWholePrefixWins(t *testing.T) {
+	items := []Item{{ID: "end", Title: "Select: Line End"}, {ID: "line", Title: "Select: Line"}}
+	if got := ids(Filter(items, "select: line")); got[0] != "line" {
+		t.Errorf("order %v", got)
+	}
+}
+
+func TestQuietItemsOnlyWhenTyped(t *testing.T) {
+	p := New([]Item{{ID: "a", Title: "Edit: Copy"}, {ID: "q", Title: "Edit: Backspace", Quiet: true}})
+	p.Reset(">")
+	if got := ids(p.Results()); !reflect.DeepEqual(got, []string{"a"}) {
+		t.Errorf("full list %v", got)
+	}
+	p.Reset(">backsp")
+	if got := ids(p.Results()); !reflect.DeepEqual(got, []string{"q"}) {
+		t.Errorf("typed %v", got)
+	}
+}

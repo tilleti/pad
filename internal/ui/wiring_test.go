@@ -80,30 +80,57 @@ func TestPaletteSwallowsKeysAndPastes(t *testing.T) {
 	}
 }
 
-// Invariant 6 guard: every registered command is listed in the palette.
-func TestPaletteListsEveryCommand(t *testing.T) {
+// Invariant 6 guard: every registered command is reachable from the
+// palette. Quiet ones are left out of the full list (D-48) but come first
+// when their title is typed.
+func TestPaletteReachesEveryCommand(t *testing.T) {
 	e := newAppEnv(t)
 	e.send(key(api.KeyF1, 0))
-	listed := map[string]string{}
+	listed := map[string]bool{}
 	for _, it := range e.a.pal.Results() {
-		listed[it.ID] = it.Title
+		listed[it.ID] = true
 	}
 	titles := map[string]string{}
 	for _, c := range Commands() {
-		got, ok := listed[c.ID]
-		if !ok {
-			t.Errorf("command %s missing from palette", c.ID)
-		}
-		if got != c.Title || strings.TrimSpace(c.Title) == "" {
-			t.Errorf("command %s title %q", c.ID, c.Title)
+		if strings.TrimSpace(c.Title) == "" {
+			t.Errorf("command %s has no title", c.ID)
 		}
 		if prev, dup := titles[c.Title]; dup {
 			t.Errorf("title %q used by %s and %s", c.Title, prev, c.ID)
 		}
 		titles[c.Title] = c.ID
+		if listed[c.ID] == quietCommand(c.ID) {
+			t.Errorf("command %s: listed %v, quiet %v", c.ID, listed[c.ID], quietCommand(c.ID))
+		}
+		e.a.pal.Reset(">" + c.Title)
+		if r := e.a.pal.Results(); len(r) == 0 || r[0].ID != c.ID {
+			t.Errorf("typing %q does not put %s first", c.Title, c.ID)
+		}
 	}
-	if len(listed) != len(Commands()) {
-		t.Errorf("palette lists %d, registry has %d", len(listed), len(Commands()))
+	if len(listed) < 20 || len(listed) > 40 {
+		t.Errorf("full list has %d commands", len(listed))
+	}
+}
+
+func TestPaletteListsRecentFirst(t *testing.T) {
+	e := newAppEnv(t)
+	run := func(title string) {
+		e.send(key(api.KeyF1, 0))
+		e.a.pal.Reset(">" + title)
+		e.send(key(api.KeyEnter, 0))
+	}
+	run("Select: All")
+	run("Cursor: Document End") // quiet, but run from here: listed while recent
+	e.send(key(api.KeyF1, 0))
+	r := e.a.pal.Results()
+	if len(r) < 3 || r[0].ID != "cursor.doc-end" || r[1].ID != "select.all" {
+		t.Fatalf("first results %v", r[:3])
+	}
+	// The rest is sorted by title, so categories group together.
+	for i := 3; i < len(r); i++ {
+		if r[i-1].Title > r[i].Title {
+			t.Fatalf("not sorted: %q before %q", r[i-1].Title, r[i].Title)
+		}
 	}
 }
 

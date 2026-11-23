@@ -21,11 +21,12 @@ Workflow: each work item is a small PR into `phase-1`, merged by the agent once 
 | 10 | Clipboard: backend (#7) and Ctrl+C/X/V (#10) | Merged |
 | 11 | Crash test in CI (kill mid-typing 50x, relaunch, text and tabs back) | Merged (#9) |
 | 12 | Docs: README "Try it", STATUS | Done |
-| 13 | Dogfood fix: tab styling and gap under the tab bar (D-45) | In progress |
-| 14 | Dogfood fix: "Scratch: Delete" to trash (D-47) | In progress |
-| 15 | Dogfood fix: soft word wrap (D-46) | In progress |
+| 13 | Dogfood fix: tab styling and gap under the tab bar (D-45) | Merged (#13) |
+| 14 | Dogfood fix: "Scratch: Delete" to trash (D-47) | Merged (#14) |
+| 15 | Dogfood fix: soft word wrap (D-46) | Merged (#15) |
+| 16 | Dogfood fix: shorter palette list, recent commands first (D-48) | #16 |
 
-**Phase 1 is feature-complete (2026-11-23).** First dogfooding round (Windows Terminal, work laptop) produced D-45 to D-50; items 13-15 are the resulting fixes. All acceptance criteria 1-6 are covered by tests in CI on Windows, macOS and Ubuntu. Criterion 7 (a week of owner dogfooding) remains. Try it: see README "Try it".
+**Phase 1 is feature-complete (2026-11-23).** First dogfooding round (Windows Terminal, work laptop) produced D-45 to D-50; items 13-16 are the resulting fixes. All acceptance criteria 1-6 are covered by tests in CI on Windows, macOS and Ubuntu. Criterion 7 (a week of owner dogfooding) remains. Try it: see README "Try it".
 
 Bugs found and fixed in review: autosave after a conflict would have overwritten the external version (invariant 3); macOS `/var` symlink broke session restore on first run; autosave timers never fired with a real clock; Windows needed POSIX-semantics rename and lock-region tweaks.
 
@@ -43,7 +44,7 @@ Behavior choices made during implementation and awaiting owner confirmation are 
 ## Next steps
 
 1. Owner: dogfood PAD for about a week on the Mac (criterion 7), in Ghostty, VS Code and Terminal.app. Note anything odd.
-2. Owner: confirm or change the implementation choices in `docs/assumptions-and-open-questions.md` (buffer, pool, editor, clipboard, app, wiring sections).
+2. Owner: confirm or change the implementation choices in `docs/assumptions-and-open-questions.md` (buffer, pool, editor, clipboard, app, wiring, delete scratch, word wrap, palette sections).
 3. Agent: fix what dogfooding finds; then merge `phase-1` into `main` and write the Phase 2 spec.
 
 ## Open questions still pending

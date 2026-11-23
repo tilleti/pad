@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -23,7 +24,8 @@ type App struct {
 	prompt  *prompt
 	pal     *palette.Palette // non-nil while the palette is open
 	clip    Clipboard
-	cwd     string // folder Save As and Open start from
+	cwd     string   // folder Save As and Open start from
+	recent  []string // command IDs last run from the palette, newest first
 
 	// RevealFolder shows a folder in the OS file manager (a field so tests
 	// do not open Finder).
@@ -251,15 +253,73 @@ var listCommands func() []Command
 
 func init() { listCommands = Commands }
 
+// maxRecent is how many recently run commands the palette lists first.
+const maxRecent = 5
+
+// paletteCommands lists the commands for the palette: the recently run ones
+// first (newest first), then the rest by title, so categories group together
+// ("Edit: …", "File: …"). Commands whose key every supported terminal sends
+// are Quiet: hidden from the full list, found by typing (D-48).
+func (a *App) paletteCommands() []palette.Item {
+	cmds := listCommands()
+	byID := make(map[string]Command, len(cmds))
+	for _, c := range cmds {
+		byID[c.ID] = c
+	}
+	item := func(c Command) palette.Item {
+		return palette.Item{ID: c.ID, Title: c.Title, Hint: KeyHint(c.ID), Quiet: quietCommand(c.ID)}
+	}
+	var items []palette.Item
+	seen := map[string]bool{}
+	for _, id := range a.recent {
+		if c, ok := byID[id]; ok {
+			it := item(c)
+			it.Quiet = false // you ran it from here: keep it in reach
+			items = append(items, it)
+			seen[id] = true
+		}
+	}
+	rest := make([]palette.Item, 0, len(cmds))
+	for _, c := range cmds {
+		if !seen[c.ID] {
+			rest = append(rest, item(c))
+		}
+	}
+	sort.SliceStable(rest, func(i, j int) bool { return rest[i].Title < rest[j].Title })
+	return append(items, rest...)
+}
+
+// quietCommand reports whether a command is left out of the palette's full
+// list: plain cursor moves, the typing keys, and Go to Tab N (go-anywhere
+// lists the tabs). Selection commands stay, since Terminal.app cannot send
+// some Shift keys (D-32).
+func quietCommand(id string) bool {
+	switch {
+	case strings.HasPrefix(id, "cursor."), strings.HasPrefix(id, "tab.goto-"):
+		return true
+	}
+	switch id {
+	case "edit.backspace", "edit.delete", "edit.newline", "edit.tab", "palette.commands":
+		return true
+	}
+	return false
+}
+
+// noteRecent records a command run from the palette, newest first.
+func (a *App) noteRecent(id string) {
+	out := []string{id}
+	for _, r := range a.recent {
+		if r != id && len(out) < maxRecent {
+			out = append(out, r)
+		}
+	}
+	a.recent = out
+}
+
 // openPalette shows the palette over the editor, starting with query ("" for
 // go-anywhere, ">" for commands).
 func (a *App) openPalette(query string) {
-	cmds := listCommands()
-	items := make([]palette.Item, len(cmds))
-	for i, c := range cmds {
-		items[i] = palette.Item{ID: c.ID, Title: c.Title, Hint: KeyHint(c.ID)}
-	}
-	p := palette.New(items)
+	p := palette.New(a.paletteCommands())
 	docs := a.WS.Docs()
 	tabs := make([]palette.Item, len(docs))
 	for i, d := range docs {
@@ -281,6 +341,7 @@ func (a *App) paletteKey(ev api.KeyEvent) Action {
 	case palette.Run:
 		a.pal = nil
 		if r.Command {
+			a.noteRecent(r.ID)
 			return a.RunCommand(r.ID)
 		}
 		if i, err := strconv.Atoi(r.ID); err == nil {
