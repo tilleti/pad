@@ -33,6 +33,8 @@ func (c *converter) convert(ev tcell.Event) api.Event {
 		}
 		c.inPaste = false
 		return api.PasteEvent{Text: c.paste.String()}
+	case *tcell.EventFocus:
+		return api.FocusEvent{Focused: ev.Focused}
 	case *tcell.EventResize:
 		w, h := ev.Size()
 		return api.ResizeEvent{W: w, H: h}

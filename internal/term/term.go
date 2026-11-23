@@ -34,6 +34,7 @@ func wrap(ts tcell.Screen) (*screen, error) {
 		return nil, err
 	}
 	ts.EnablePaste()
+	ts.EnableFocus()
 	sc := &screen{s: ts, events: make(chan api.Event, 256), done: make(chan struct{})}
 	go sc.pump()
 	return sc, nil

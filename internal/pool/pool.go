@@ -380,3 +380,17 @@ func moveFile(src, dst string) error {
 		}
 	}
 }
+
+// Restore re-creates a scratch's file under its old ID after it was deleted
+// or moved behind our back (the "re-save" offered by Save when it reports
+// Missing). It never replaces an existing file: if <id><ext> is back, the text
+// goes to a conflict copy (Result.Conflict).
+func (p *Pool) Restore(id, ext string, data []byte) (store.Result, error) {
+	if !IsID(id) {
+		return store.Result{}, ErrNotFound
+	}
+	if !validExt(ext) {
+		return store.Result{}, ErrBadExt
+	}
+	return store.SafeWrite(filepath.Join(p.root, id+ext), data, filePerm, store.Stamp{})
+}

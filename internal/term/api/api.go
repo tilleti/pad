@@ -52,8 +52,8 @@ const (
 	ModMeta
 )
 
-// Event is anything delivered on Screen.Events: KeyEvent, PasteEvent or
-// ResizeEvent.
+// Event is anything delivered on Screen.Events: KeyEvent, PasteEvent,
+// ResizeEvent or FocusEvent.
 type Event interface{ isEvent() }
 
 // KeyEvent is one key press in PAD's single canonical form, whatever the
@@ -71,6 +71,11 @@ type PasteEvent struct{ Text string }
 // ResizeEvent reports the new screen size in cells.
 type ResizeEvent struct{ W, H int }
 
+// FocusEvent reports that the terminal window gained or lost focus. Only
+// terminals that support focus reporting send it.
+type FocusEvent struct{ Focused bool }
+
+func (FocusEvent) isEvent()  {}
 func (KeyEvent) isEvent()    {}
 func (PasteEvent) isEvent()  {}
 func (ResizeEvent) isEvent() {}
