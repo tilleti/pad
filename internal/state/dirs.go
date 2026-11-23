@@ -23,12 +23,12 @@ type Dirs struct {
 func Resolve(env func(string) string, goos, home, poolFlag string) (Dirs, error) {
 	var pool, st string
 
-	local := ""
-	if goos == "windows" {
-		local = env("LOCALAPPDATA")
-		if local == "" {
-			return Dirs{}, errors.New("state: LOCALAPPDATA is not set; use --pool and PAD_STATE")
+	// LOCALAPPDATA is only required when a Windows default is actually used.
+	needLocal := func() (string, error) {
+		if l := env("LOCALAPPDATA"); l != "" {
+			return l, nil
 		}
+		return "", errors.New("state: LOCALAPPDATA is not set; use --pool and PAD_STATE")
 	}
 	needHome := func() error {
 		if home == "" {
@@ -45,6 +45,10 @@ func Resolve(env func(string) string, goos, home, poolFlag string) (Dirs, error)
 	default:
 		switch goos {
 		case "windows":
+			local, err := needLocal()
+			if err != nil {
+				return Dirs{}, err
+			}
 			pool = filepath.Join(local, "PAD", "pool")
 		case "darwin":
 			if err := needHome(); err != nil {
@@ -68,6 +72,10 @@ func Resolve(env func(string) string, goos, home, poolFlag string) (Dirs, error)
 	} else {
 		switch goos {
 		case "windows":
+			local, err := needLocal()
+			if err != nil {
+				return Dirs{}, err
+			}
 			st = filepath.Join(local, "PAD", "state")
 		case "darwin":
 			if err := needHome(); err != nil {
