@@ -1,0 +1,136 @@
+package state
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+)
+
+// Dirs holds the resolved, absolute folders for one running instance.
+type Dirs struct {
+	Pool  string // the scratch pool folder (may be synced)
+	State string // machine-local state root (never synced)
+}
+
+// Resolve picks the pool and state folders (D-35, D-36). env looks up an
+// environment variable (os.Getenv in production), goos is a runtime.GOOS value
+// and home is the user's home directory. Injecting all three keeps it pure.
+// Paths are joined with the host's separator via filepath.Join.
+func Resolve(env func(string) string, goos, home, poolFlag string) (Dirs, error) {
+	var pool, st string
+
+	local := ""
+	if goos == "windows" {
+		local = env("LOCALAPPDATA")
+		if local == "" {
+			return Dirs{}, errors.New("state: LOCALAPPDATA is not set; use --pool and PAD_STATE")
+		}
+	}
+	needHome := func() error {
+		if home == "" {
+			return errors.New("state: cannot determine home directory; use --pool and PAD_STATE")
+		}
+		return nil
+	}
+
+	switch {
+	case poolFlag != "":
+		pool = poolFlag
+	case env("PAD_POOL") != "":
+		pool = env("PAD_POOL")
+	default:
+		switch goos {
+		case "windows":
+			pool = filepath.Join(local, "PAD", "pool")
+		case "darwin":
+			if err := needHome(); err != nil {
+				return Dirs{}, err
+			}
+			pool = filepath.Join(home, "Library", "Application Support", "PAD", "pool")
+		default:
+			if x := env("XDG_DATA_HOME"); x != "" {
+				pool = filepath.Join(x, "pad", "pool")
+			} else {
+				if err := needHome(); err != nil {
+					return Dirs{}, err
+				}
+				pool = filepath.Join(home, ".local", "share", "pad", "pool")
+			}
+		}
+	}
+
+	if x := env("PAD_STATE"); x != "" {
+		st = x
+	} else {
+		switch goos {
+		case "windows":
+			st = filepath.Join(local, "PAD", "state")
+		case "darwin":
+			if err := needHome(); err != nil {
+				return Dirs{}, err
+			}
+			st = filepath.Join(home, "Library", "Application Support", "PAD", "state")
+		default:
+			if x := env("XDG_STATE_HOME"); x != "" {
+				st = filepath.Join(x, "pad")
+			} else {
+				if err := needHome(); err != nil {
+					return Dirs{}, err
+				}
+				st = filepath.Join(home, ".local", "state", "pad")
+			}
+		}
+	}
+
+	poolAbs, err := canonical(pool)
+	if err != nil {
+		return Dirs{}, err
+	}
+	stAbs, err := filepath.Abs(st)
+	if err != nil {
+		return Dirs{}, fmt.Errorf("state: %w", err)
+	}
+	return Dirs{Pool: poolAbs, State: stAbs}, nil
+}
+
+// ResolveDefault is Resolve wired to the real process environment.
+func ResolveDefault(poolFlag string) (Dirs, error) {
+	home, _ := os.UserHomeDir() // empty on failure; Resolve reports it only if needed
+	return Resolve(os.Getenv, runtime.GOOS, home, poolFlag)
+}
+
+// canonical makes p absolute and clean, and resolves symlinks when p exists,
+// so one pool always maps to the same per-pool state folder.
+func canonical(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", fmt.Errorf("state: %w", err)
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
+	}
+	return abs, nil
+}
+
+// PoolStateDir returns stateRoot/pools/<16 hex chars of sha256(poolAbs)>.
+func PoolStateDir(stateRoot, poolAbs string) string {
+	sum := sha256.Sum256([]byte(poolAbs))
+	return filepath.Join(stateRoot, "pools", hex.EncodeToString(sum[:])[:16])
+}
+
+// EnsurePoolState creates the per-pool state folder (mode 0700) and a
+// human-readable pool.txt naming the pool it belongs to. It returns the folder.
+func EnsurePoolState(stateRoot, poolAbs string) (string, error) {
+	dir := PoolStateDir(stateRoot, poolAbs)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("state: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "pool.txt"), []byte(poolAbs+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("state: %w", err)
+	}
+	return dir, nil
+}
