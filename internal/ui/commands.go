@@ -111,5 +111,6 @@ func buildRegistry() []Command {
 
 		Command{"app.quit", "PAD: Quit", func(e *Editor) { e.quit = true }},
 	)
+	cmds = append(cmds, appCommands()...)
 	return cmds
 }

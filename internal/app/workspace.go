@@ -112,6 +112,9 @@ func (ws *Workspace) Pool() *pool.Pool { return ws.pool }
 // StateDir returns the per-pool machine-local state folder.
 func (ws *Workspace) StateDir() string { return ws.stateDir }
 
+// Clock returns the workspace's time source.
+func (ws *Workspace) Clock() Clock { return ws.clock }
+
 // Docs returns the open documents in tab order. Do not modify the slice.
 func (ws *Workspace) Docs() []*Doc { return ws.docs }
 

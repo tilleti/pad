@@ -29,14 +29,17 @@ const statusHint = "Ctrl+P then > for commands"
 // unit the tab bar will hold several of.
 type Editor struct {
 	Buf    *buffer.Buffer
-	Title  string // shown in the status bar; a placeholder until pool wiring
-	Notice string // extra status text, e.g. "(not saved ...)"
+	Title  string // shown in the status bar
+	Notice string // extra status text, e.g. "[read-only]"
+	// NoDirty hides the "•" unsaved mark (scratches save themselves).
+	NoDirty bool
 
 	scrollY int // first visible line
 	scrollX int // first visible display column
 	viewW   int // text area size as of the last Draw
 	viewH   int
 	quit    bool
+	app     *App // the tabbed app this editor belongs to; nil when standalone
 }
 
 // NewEditor returns an Editor over buf.
@@ -148,10 +151,16 @@ func (e *Editor) ensureVisible() {
 	}
 }
 
-// Draw renders the editor on s. The caller flushes with s.Show.
+// Draw renders the editor on the whole of s. The caller flushes with s.Show.
 func (e *Editor) Draw(s api.Screen) {
 	w, h := s.Size()
 	s.Clear()
+	e.drawAt(s, 0, w, h)
+}
+
+// drawAt renders the editor in rows y0..y0+h-1 of s: text, then the status
+// line on the last row.
+func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 	if w <= 0 || h <= 0 {
 		return
 	}
@@ -176,14 +185,14 @@ func (e *Editor) Draw(s api.Screen) {
 			}
 			sel.newline = line < to.Line
 		}
-		e.drawLine(s, row, w, e.Buf.Line(line), sel)
+		e.drawLine(s, y0+row, w, e.Buf.Line(line), sel)
 	}
 
-	e.drawStatus(s, w, h-1)
+	e.drawStatus(s, w, y0+h-1)
 
 	cur := e.Buf.Cursor().Pos
 	if e.viewH > 0 {
-		s.ShowCursor(e.Buf.DisplayCol(cur)-e.scrollX, cur.Line-e.scrollY)
+		s.ShowCursor(e.Buf.DisplayCol(cur)-e.scrollX, y0+cur.Line-e.scrollY)
 	} else {
 		s.HideCursor()
 	}
@@ -235,7 +244,7 @@ func (e *Editor) drawStatus(s api.Screen, w, y int) {
 	}
 	cur := e.Buf.Cursor().Pos
 	left := " " + e.Title
-	if e.Buf.Dirty() {
+	if !e.NoDirty && e.Buf.Dirty() {
 		left += " •"
 	}
 	left += fmt.Sprintf("  %d:%d", cur.Line+1, e.Buf.DisplayCol(cur)+1)

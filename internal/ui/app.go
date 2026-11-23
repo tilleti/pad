@@ -1,0 +1,254 @@
+package ui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/clipperhouse/displaywidth"
+
+	"github.com/tilleti/pad/internal/app"
+	"github.com/tilleti/pad/internal/term/api"
+)
+
+// App is the tabbed editor: a tab bar on top, the active document's Editor
+// below, and a one-line prompt that replaces the status line when open. The
+// documents themselves, and their saving, live in app.Workspace.
+type App struct {
+	WS *app.Workspace
+
+	editors map[*app.Doc]*Editor
+	prompt  *prompt
+	cwd     string // folder Save As and Open start from
+}
+
+// NewApp returns an App over ws.
+func NewApp(ws *app.Workspace) *App {
+	cwd, _ := os.Getwd()
+	return &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd}
+}
+
+// editor returns the Editor for d, creating it on first use.
+func (a *App) editor(d *app.Doc) *Editor {
+	if e, ok := a.editors[d]; ok {
+		return e
+	}
+	e := NewEditor(d.Buf)
+	e.app = a
+	e.scrollY, e.scrollX = d.ScrollY, d.ScrollX
+	a.editors[d] = e
+	return e
+}
+
+func (a *App) active() *Editor { return a.editor(a.WS.ActiveDoc()) }
+
+// HandleEvent processes one terminal event and reports whether to quit.
+func (a *App) HandleEvent(ev api.Event) Action {
+	act := ActionNone
+	switch ev := ev.(type) {
+	case api.KeyEvent:
+		a.WS.Status = ""
+		if a.prompt != nil {
+			if a.prompt.handleKey(ev) {
+				a.prompt = nil
+			}
+		} else {
+			e := a.active()
+			act = e.HandleKey(ev)
+		}
+	case api.PasteEvent:
+		if a.prompt != nil {
+			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
+		} else {
+			a.active().HandlePaste(ev.Text)
+		}
+	case api.FocusEvent:
+		if !ev.Focused {
+			a.WS.FocusLost()
+		}
+	case api.ResizeEvent:
+		// Draw reads the size from the screen.
+	}
+	a.WS.Tick()
+	a.dropClosedEditors()
+	return act
+}
+
+// RunCommand runs a command by ID against the active tab (the palette's entry
+// point).
+func (a *App) RunCommand(id string) Action {
+	e := a.active()
+	act := e.RunCommand(id)
+	a.WS.Tick()
+	a.dropClosedEditors()
+	return act
+}
+
+// dropClosedEditors forgets the Editors of tabs that were closed.
+func (a *App) dropClosedEditors() {
+	if len(a.editors) <= len(a.WS.Docs()) {
+		return
+	}
+	live := map[*app.Doc]bool{}
+	for _, d := range a.WS.Docs() {
+		live[d] = true
+	}
+	for d := range a.editors {
+		if !live[d] {
+			delete(a.editors, d)
+		}
+	}
+}
+
+// syncViews copies each editor's scroll position to its Doc so the session
+// records it.
+func (a *App) syncViews() {
+	for d, e := range a.editors {
+		d.ScrollY, d.ScrollX = e.scrollY, e.scrollX
+	}
+}
+
+// Draw renders the whole screen. The caller flushes with s.Show.
+func (a *App) Draw(s api.Screen) {
+	w, h := s.Size()
+	s.Clear()
+	if w <= 0 || h <= 1 {
+		return
+	}
+	a.drawTabs(s, w)
+	d := a.WS.ActiveDoc()
+	e := a.active()
+	e.Title = d.Title()
+	e.NoDirty = d.Kind == app.Scratch
+	e.Notice = a.notice(d)
+	e.drawAt(s, 1, w, h-1)
+	a.syncViews()
+	if a.prompt != nil {
+		x := a.prompt.draw(s, w, h-1)
+		s.ShowCursor(x, h-1)
+	}
+}
+
+// notice is the status-line text for d: lasting flags, then the last message.
+func (a *App) notice(d *app.Doc) string {
+	var parts []string
+	if d.ReadOnly() {
+		parts = append(parts, "[read-only]")
+	}
+	if d.Missing() {
+		parts = append(parts, "[deleted on disk]")
+	}
+	if a.WS.Status != "" {
+		parts = append(parts, a.WS.Status)
+	}
+	return strings.Join(parts, " ")
+}
+
+const maxTabCells = 28
+
+// drawTabs renders the tab bar on row 0, scrolled so the active tab shows.
+func (a *App) drawTabs(s api.Screen, w int) {
+	for x := 0; x < w; x++ {
+		s.SetCell(x, 0, " ", api.StyleDim)
+	}
+	docs := a.WS.Docs()
+	labels := make([]string, len(docs))
+	widths := make([]int, len(docs))
+	for i, d := range docs {
+		l := " " + d.Title()
+		if d.Unsaved() {
+			l += " •"
+		}
+		l += " "
+		labels[i] = l
+		widths[i] = min(displaywidth.String(l), maxTabCells) + 1 // +1: separator
+	}
+	// Drop tabs from the left until the active one fits.
+	start, active := 0, a.WS.Active()
+	for start < active {
+		total := 0
+		for i := start; i <= active; i++ {
+			total += widths[i]
+		}
+		if total <= w {
+			break
+		}
+		start++
+	}
+	x := 0
+	for i := start; i < len(docs) && x < w; i++ {
+		style := api.StyleDim
+		if i == active {
+			style = api.StyleReverse
+		}
+		x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), style)
+		if x < w {
+			x += putString(s, x, 0, "│", w, api.StyleDim)
+		}
+	}
+}
+
+// --- prompts ---
+
+func (a *App) promptOpen() {
+	start := a.cwd
+	if !strings.HasSuffix(start, string(filepath.Separator)) {
+		start += string(filepath.Separator)
+	}
+	a.prompt = newPrompt("Open:", start, true, func(path string) {
+		if _, err := a.WS.OpenFile(path); err != nil {
+			a.WS.Status = "Cannot open: " + err.Error()
+		}
+	})
+}
+
+func (a *App) promptSaveAs() {
+	d := a.WS.ActiveDoc()
+	first := ""
+	if d.Kind == app.Scratch {
+		first = d.Title()
+		if first == "(empty)" {
+			first = ""
+		}
+	}
+	var def string
+	if d.Kind == app.File {
+		def = d.Path
+	} else {
+		def = app.SuggestPath(a.cwd, first, d.Ext)
+	}
+	a.prompt = newPrompt("Save as:", def, true, func(path string) {
+		if err := a.WS.SaveAs(d, path); err != nil {
+			a.WS.Status = "Cannot save as: " + err.Error()
+		}
+	})
+}
+
+// --- commands ---
+
+func appCommands() []Command {
+	on := func(f func(*App)) func(*Editor) {
+		return func(e *Editor) {
+			if e.app != nil {
+				f(e.app)
+			}
+		}
+	}
+	cmds := []Command{
+		{"tab.new", "Tab: New Scratch", on(func(a *App) { a.WS.NewScratch() })},
+		{"tab.close", "Tab: Close", on(func(a *App) { a.WS.CloseTab(a.WS.ActiveDoc()) })},
+		{"tab.next", "Tab: Next", on(func(a *App) { a.WS.Next() })},
+		{"tab.prev", "Tab: Previous", on(func(a *App) { a.WS.Prev() })},
+		{"file.open", "File: Open…", on((*App).promptOpen)},
+		{"file.save", "File: Save", on(func(a *App) { a.WS.Save(a.WS.ActiveDoc()) })},
+		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
+	}
+	for n := 1; n <= 9; n++ {
+		i := n - 1
+		cmds = append(cmds, Command{
+			"tab.goto-" + string(rune('0'+n)), "Tab: Go to " + string(rune('0'+n)),
+			on(func(a *App) { a.WS.Activate(i) }),
+		})
+	}
+	return cmds
+}
