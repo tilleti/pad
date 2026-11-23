@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/tilleti/pad/internal/app"
+	"github.com/tilleti/pad/internal/clipboard"
 	"github.com/tilleti/pad/internal/state"
 	"github.com/tilleti/pad/internal/term"
 	"github.com/tilleti/pad/internal/term/api"
@@ -70,5 +71,12 @@ func edit(poolFlag string, files []string) (err error) {
 		return err
 	}
 	defer screen.Fini()
-	return ui.Run(screen, ui.NewApp(ws))
+	opts := clipboard.Options{}
+	// OSC 52 is optional: only the real terminal screen can send it.
+	if c, ok := screen.(interface{ SetClipboard(string) }); ok {
+		opts.OSC52 = c.SetClipboard
+	}
+	a := ui.NewApp(ws)
+	a.SetClipboard(clipboard.New(opts))
+	return ui.Run(screen, a)
 }

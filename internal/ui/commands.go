@@ -104,6 +104,9 @@ func buildRegistry() []Command {
 
 		Command{"edit.undo", "Edit: Undo", func(e *Editor) { e.Buf.Undo() }},
 		Command{"edit.redo", "Edit: Redo", func(e *Editor) { e.Buf.Redo() }},
+		Command{"edit.copy", "Edit: Copy", func(e *Editor) { e.copy() }},
+		Command{"edit.cut", "Edit: Cut", func(e *Editor) { e.cut() }},
+		Command{"edit.paste", "Edit: Paste", func(e *Editor) { e.paste() }},
 		Command{"edit.backspace", "Edit: Backspace", func(e *Editor) { e.Buf.Backspace() }},
 		Command{"edit.delete", "Edit: Delete", func(e *Editor) { e.Buf.DeleteForward() }},
 		Command{"edit.newline", "Edit: Insert Newline", func(e *Editor) { e.Buf.Type("\n") }},
