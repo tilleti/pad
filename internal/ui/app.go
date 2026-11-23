@@ -140,6 +140,9 @@ func (a *App) Draw(s api.Screen) {
 	e.Title = d.Title()
 	e.NoDirty = d.Kind == app.Scratch
 	e.Notice = a.notice(d)
+	if !e.wrapToggled {
+		e.Wrap = wrapByDefault(d)
+	}
 	e.drawAt(s, headerRows, w, h-headerRows)
 	a.syncViews()
 	if a.pal != nil {
@@ -148,6 +151,16 @@ func (a *App) Draw(s api.Screen) {
 		x := a.prompt.draw(s, w, h-1)
 		s.ShowCursor(x, h-1)
 	}
+}
+
+// wrapByDefault reports whether d wraps unless toggled (D-46): prose
+// extensions do. It is checked on every draw, so Set Language and Save As
+// change it too.
+func wrapByDefault(d *app.Doc) bool {
+	if d.Kind == app.Scratch {
+		return WrapByDefault(d.Ext)
+	}
+	return wrapByDefaultPath(d.Path)
 }
 
 // notice is the status-line text for d: lasting flags, then the last message.
