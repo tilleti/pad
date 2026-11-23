@@ -24,12 +24,16 @@ type App struct {
 	pal     *palette.Palette // non-nil while the palette is open
 	clip    Clipboard
 	cwd     string // folder Save As and Open start from
+
+	// RevealFolder shows a folder in the OS file manager (a field so tests
+	// do not open Finder).
+	RevealFolder func(dir string)
 }
 
 // NewApp returns an App over ws.
 func NewApp(ws *app.Workspace) *App {
 	cwd, _ := os.Getwd()
-	return &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd, clip: newInternalClipboard()}
+	return &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
 }
 
 // SetClipboard replaces the clipboard (the entry point injects the real one).
@@ -284,6 +288,25 @@ func (a *App) promptSaveAs() {
 	})
 }
 
+func (a *App) promptSetLanguage() {
+	d := a.WS.ActiveDoc()
+	if d.Kind != app.Scratch {
+		a.WS.SetLanguage(d, "") // reports the file-tab message
+		return
+	}
+	a.prompt = newPrompt("Language (extension):", strings.TrimPrefix(d.Ext, "."), false, func(ext string) {
+		a.WS.SetLanguage(d, ext)
+	})
+}
+
+func (a *App) revealPool() {
+	root := a.WS.Pool().Root()
+	a.WS.Status = "Pool: " + root
+	if a.RevealFolder != nil {
+		a.RevealFolder(root)
+	}
+}
+
 // --- commands ---
 
 func appCommands() []Command {
@@ -304,6 +327,8 @@ func appCommands() []Command {
 		{"file.open", "File: Open…", on((*App).promptOpen)},
 		{"file.save", "File: Save", on(func(a *App) { a.WS.Save(a.WS.ActiveDoc()) })},
 		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
+		{"scratch.set-language", "Scratch: Set Language…", on((*App).promptSetLanguage)},
+		{"app.reveal-pool", "PAD: Reveal Pool Folder", on((*App).revealPool)},
 	}
 	for n := 1; n <= 9; n++ {
 		i := n - 1

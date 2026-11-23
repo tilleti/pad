@@ -94,6 +94,9 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 6. Tab entries in go-anywhere show Alt+1..9 as their hint.
 7. OSC 52 is passed to the clipboard through an optional `SetClipboard(string)` method on the real terminal screen, found by interface check in `cmd/pad`. Tests and the default `ui.NewApp` use a PAD-internal clipboard that never touches the system.
 
+8. Set Language (`scratch.set-language`, palette-only) prompts with the current extension without its dot; a leading dot is optional and input is trimmed. Pending edits are saved synchronously before the rename, so no text is lost; a never-written scratch just remembers the extension. Errors show in the status bar ("Not a valid extension", "Changed elsewhere; not renamed", or the pool error).
+9. Reveal Pool Folder (`app.reveal-pool`, palette-only) always shows "Pool: <path>" in the status bar and launches the OS file manager through an injectable `App.RevealFolder` (default: open / explorer / xdg-open if found, started and reaped in a goroutine; launch failure is silent).
+
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).

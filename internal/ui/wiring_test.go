@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tilleti/pad/internal/app"
 	"github.com/tilleti/pad/internal/term/api"
 )
 
@@ -237,5 +238,49 @@ func TestClipboardCommandsViaPalette(t *testing.T) {
 	e.send(key(api.KeyEnter, 0))
 	if c.text != "hi" {
 		t.Errorf("palette copy = %q", c.text)
+	}
+}
+
+func TestSetLanguageCommandViaPalette(t *testing.T) {
+	e := newAppEnv(t)
+	e.typ("hello")
+	e.clock.Advance(app.AutosaveDelay)
+	e.ws.Settle()
+	e.send(ctrlKey("p"))
+	e.typ(">set lang")
+	e.send(key(api.KeyEnter, 0))
+	if e.a.prompt == nil || string(e.a.prompt.text) != "txt" {
+		t.Fatalf("prompt = %+v", e.a.prompt)
+	}
+	for i := 0; i < 3; i++ {
+		e.send(key(api.KeyBackspace, 0))
+	}
+	e.typ(".md")
+	e.send(key(api.KeyEnter, 0))
+	if e.ws.Status != "Language set: .md" || e.ws.ActiveDoc().Ext != ".md" {
+		t.Errorf("status %q ext %q", e.ws.Status, e.ws.ActiveDoc().Ext)
+	}
+}
+
+func TestRevealPoolFolder(t *testing.T) {
+	e := newAppEnv(t)
+	var got string
+	e.a.RevealFolder = func(dir string) { got = dir }
+	e.a.RunCommand("app.reveal-pool")
+	want := e.ws.Pool().Root()
+	if got != want || e.ws.Status != "Pool: "+want {
+		t.Errorf("launched %q, status %q, want %q", got, e.ws.Status, want)
+	}
+}
+
+func TestLanguageAndRevealCommandsListed(t *testing.T) {
+	for id, title := range map[string]string{
+		"scratch.set-language": "Scratch: Set Language…",
+		"app.reveal-pool":      "PAD: Reveal Pool Folder",
+	} {
+		c, ok := CommandByID(id)
+		if !ok || c.Title != title {
+			t.Errorf("%s: %+v", id, c)
+		}
 	}
 }
