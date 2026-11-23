@@ -1,25 +1,32 @@
 # Project status and handoff
 
-Last updated: 2026-11-22 (second session). Branch: `phase-0` (local only; push blocked, see below). Read this first when resuming; then `docs/decisions.md` and `docs/spikes/phase-0.md`.
+Last updated: 2026-11-23. Read this first when resuming; then `docs/decisions.md` and `docs/phase-1.md`.
 
 ## Where we are
 
-Phase 0 (cross-OS spikes) is complete for macOS plus Windows/Linux CI for spike 2. Decisions D-31 (supported macOS terminals) and D-32 (keymap) recorded. What remains is owner review of the write-ups and the Phase 1 spec. The Phase 1 spec is drafted (`docs/phase-1.md`) and awaits review. No production code (`cmd/`, `internal/`) yet.
+**Phase 0 is done and merged to `main`.** **Phase 1 is in progress on branch `phase-1`** (approved spec: `docs/phase-1.md`; defaults confirmed as D-31 to D-44).
 
-| Spike | Tool | Write-up | Remaining |
-|---|---|---|---|
-| 1 Key input | `spikes/keyinput` (free-form, and `-guided` checklist that writes a results table) | `docs/spikes/key-input.md` (rex, Terminal.app) | Done for macOS (Ghostty, VS Code, Terminal.app); keymap settled as D-32. Windows/Linux later |
-| 2 Atomic save | `spikes/atomicsave` + `.github/workflows/spikes.yml` | `docs/spikes/atomic-save.md` (macOS, iCloud, Windows/Ubuntu/macOS CI, Windows POSIX rename) | Second-device iCloud test (owner, optional) |
-| 3 Clipboard | `spikes/clipboard` | `docs/spikes/clipboard.md` (tcell research, macOS native; Terminal.app and Claude desktop panel ignore OSC 52) | VS Code terminal: full OSC 52 read/write to 1 MB. iTerm2/tmux/SSH only if they will be supported |
+Workflow: each work item is a small PR into `phase-1`, merged by the agent once CI is green on Windows, macOS and Ubuntu. `phase-1` merges to `main` after owner review and dogfooding at the end of the phase.
 
-## Owner decisions this session (recorded in `docs/spikes/phase-0.md`)
+| # | Work item | State |
+|---|---|---|
+| 1 | Skeleton + CI (3 OSes, gofmt, vet, race tests, cross-builds, no-tcell rule) | Merged (#1) |
+| 2 | `internal/store`: atomic write, POSIX rename on Windows, conflict copies, crash test | Merged (#3) |
+| 3 | `internal/state`: folders, per-pool state, OS instance lock | Merged (#2) |
+| 4 | `internal/pool`: IDs, scratches, Save, Set language, trash, Promote | Merged (#5) |
+| 5 | `internal/buffer`: lines, graphemes, selection, undo, fuzz test | Merged (#4) |
+| 6 | `internal/term` + `internal/ui`: editor view, key normalization, command registry | Merged (#6) |
+| 7-8 | Autosave, session restore, tabs, open, Save, Save As, recovery copies | In progress |
+| 9 | Command palette (widget in progress; wiring after 7-8) | In progress |
+| 10 | Clipboard backend merged (#7); Ctrl+C/X/V wiring after 7-8 | Half done |
+| 11 | Crash test in CI | Pending (may come with 7-8) |
+| 12 | Docs | Ongoing |
 
-Spikes run in parallel and are reviewed together; `phase-0` is pushed and a spikes-only CI workflow runs on Windows/Ubuntu/macOS; a temporary iCloud Drive folder may be used (done, deleted); the Phase 1 spec may be drafted now (no Phase 1 code until approved).
+Try it: `go run ./cmd/pad [file]` (Ctrl+Q quits). Until 7-8 lands, nothing is saved.
 
-## Pushing from Claude Code
+Behavior choices made during implementation and awaiting owner confirmation are listed in `docs/assumptions-and-open-questions.md` (buffer, pool, editor, clipboard sections).
 
-SSH has no key loaded in Claude Code's shell. Push over HTTPS with gh's credentials (the token has the `workflow` scope since 2026-11-22):
-`git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/tilleti/pad.git phase-0`
+## Phase 0 summary
 
 ## Key findings
 
@@ -30,15 +37,19 @@ SSH has no key loaded in Claude Code's shell. Push over HTTPS with gh's credenti
 
 ## Next steps
 
-1. Owner: review the three spike write-ups and `docs/phase-1.md` (confirm or change P-1 to P-15; P-15 keymap is now D-32).
-2. Merge `phase-0` into `main`; record confirmed P-items as D-33 onward; start Phase 1 (PR 1: skeleton + CI).
-3. Later: Windows and Linux key and clipboard tests on real machines.
+1. Agent: finish Phase 1 items 7-11 (above).
+2. Owner: try `go run ./cmd/pad` once autosave lands; confirm or change the implementation choices in `docs/assumptions-and-open-questions.md`.
+3. Owner: about a week of dogfooding on the Mac (Phase 1 acceptance criterion 7); then merge `phase-1` into `main`.
 
 ## Open questions still pending
 
 Windows and Linux terminals and Windows versions (macOS: D-31); mouse support; themes; the optional `pad` CLI; first LSP languages; self-update and telemetry; per-pool settings; release channels.
 
 ## Environment notes
+
+- Pushing from Claude Code: SSH has no key loaded there, so push over HTTPS with gh's credentials (token has the `workflow` scope):
+  `git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/tilleti/pad.git <branch>`
+- Agent worktrees live in `.claude/worktrees/` (git-ignored); they may start from an old commit, so briefs tell agents which branch to base on.
 
 - Go 1.27.4 on the owner's Mac; Claude Code can build, run and test directly. No Docker/`container` installed, so Linux and Windows come from CI.
 - Spike logs and result files (`keyinput-*`, `clipboard-*`) and root-level binaries (`/bin/`, `/keyinput`, ...) are git-ignored.
