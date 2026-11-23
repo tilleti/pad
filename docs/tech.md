@@ -15,6 +15,7 @@
 | modernc.org/sqlite (FTS5) | Rebuildable search index | Pure Go, no CGO; adds binary size. Only if plain scan gets slow |
 | Pure-Go tree-sitter | Better highlighting, structure | Young, small maintainership; verify before depending on it |
 | Native clipboard tools / OSC 52 | Clipboard | Decided by Phase 0 spike |
+| github.com/fsnotify/fsnotify | File-change watching | BSD-3, CGO-free. Used only by the Phase 0 atomic-save spike (`spikes/atomicsave/cmd/watchtest`) to compare against polling; not decided for production |
 
 ## Dependency rules
 

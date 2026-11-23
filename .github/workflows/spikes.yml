@@ -1,0 +1,54 @@
+name: spikes
+
+on:
+  push:
+    branches: [phase-0]
+    paths:
+      - "spikes/**"
+      - ".github/workflows/spikes.yml"
+      - "go.mod"
+      - "go.sum"
+  workflow_dispatch:
+
+jobs:
+  atomicsave:
+    name: atomicsave (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # go.mod says `go 1.27`; if setup-go cannot resolve that version this step fails.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Toolchain info
+        run: |
+          mkdir -p out
+          { go version; uname -a; } | tee out/env.txt
+      - name: Vet
+        run: go vet ./spikes/atomicsave/...
+      - name: Test
+        run: go test -count=1 ./spikes/atomicsave/... 2>&1 | tee out/test.txt
+      - name: Build commands
+        run: go build -o bin/ ./spikes/atomicsave/cmd/...
+      - name: crashloop (1000 iterations, atomic)
+        run: bin/crashloop -n 1000 -dir "$RUNNER_TEMP" 2>&1 | tee out/crashloop.txt
+      - name: crashloop control (naive in-place write, expected to show corruption)
+        run: bin/crashloop -n 200 -mode naive -dir "$RUNNER_TEMP" 2>&1 | tail -5 | tee out/crashloop-naive.txt || true
+      - name: winlock
+        run: bin/winlock -dir "$RUNNER_TEMP" 2>&1 | tee out/winlock.txt
+      - name: fsyncbench
+        run: bin/fsyncbench -runs 30 -dir "$RUNNER_TEMP" 2>&1 | tee out/fsyncbench.txt
+      - name: watchtest
+        run: bin/watchtest -dir "$RUNNER_TEMP" 2>&1 | tee out/watchtest.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atomicsave-${{ matrix.os }}
+          path: out/
