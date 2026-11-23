@@ -88,23 +88,29 @@ func TestNewTabSwitchAndClose(t *testing.T) {
 	e.typ("alpha")
 	e.send(ctrlKey("n"))
 	e.typ("beta")
-	if r := e.rows(); !strings.Contains(r[0], "alpha") || !strings.Contains(r[0], "beta") || r[1] != "beta" {
-		t.Fatalf("after Ctrl+N: %q", r[:2])
+	if r := e.rows(); !strings.Contains(r[0], "alpha") || !strings.Contains(r[0], "beta") || r[2] != "beta" {
+		t.Fatalf("after Ctrl+N: %q", r[:3])
 	}
 	// The active tab (beta) is highlighted, the other is not.
 	betaX := strings.Index(e.rows()[0], "beta")
 	alphaX := strings.Index(e.rows()[0], "alpha")
-	if e.sc.StyleAt(betaX, 0) != api.StyleReverse || e.sc.StyleAt(alphaX, 0) == api.StyleReverse {
+	if e.sc.StyleAt(betaX, 0) != api.StyleTabActive || e.sc.StyleAt(alphaX, 0) != api.StyleTab {
 		t.Error("active tab not highlighted")
+	}
+	// The rule under the tab bar is open below the active tab only (D-45).
+	runeX := func(i int) int { return len([]rune(e.rows()[0][:i])) }
+	rule := []rune(e.rows()[1])
+	if rule[runeX(alphaX)] != '─' || rule[runeX(betaX)] != ' ' {
+		t.Errorf("rule row = %q", e.rows()[1])
 	}
 
 	e.send(altKey("1"))
-	if e.ws.Active() != 0 || e.rows()[1] != "alpha" {
-		t.Fatalf("Alt+1: active %d rows %q", e.ws.Active(), e.rows()[:2])
+	if e.ws.Active() != 0 || e.rows()[2] != "alpha" {
+		t.Fatalf("Alt+1: active %d rows %q", e.ws.Active(), e.rows()[:3])
 	}
 	e.send(altKey("2"))
-	if e.ws.Active() != 1 || e.rows()[1] != "beta" {
-		t.Fatalf("Alt+2: active %d rows %q", e.ws.Active(), e.rows()[:2])
+	if e.ws.Active() != 1 || e.rows()[2] != "beta" {
+		t.Fatalf("Alt+2: active %d rows %q", e.ws.Active(), e.rows()[:3])
 	}
 	e.send(altKey("9")) // no ninth tab: nothing happens
 	if e.ws.Active() != 1 {
@@ -120,8 +126,8 @@ func TestNewTabSwitchAndClose(t *testing.T) {
 	}
 	// Closing the last tab leaves a fresh empty scratch, never an empty window.
 	e.send(ctrlKey("w"))
-	if len(e.ws.Docs()) != 1 || e.rows()[1] != "" {
-		t.Errorf("after closing last tab: docs %d row %q", len(e.ws.Docs()), e.rows()[1])
+	if len(e.ws.Docs()) != 1 || e.rows()[2] != "" {
+		t.Errorf("after closing last tab: docs %d row %q", len(e.ws.Docs()), e.rows()[2])
 	}
 }
 
@@ -160,8 +166,8 @@ func TestOpenPromptWithCompletion(t *testing.T) {
 	}
 	e.send(key(api.KeyEnter, 0))
 	d := e.ws.ActiveDoc()
-	if d.Path != file || e.rows()[1] != "buy milk" || !strings.Contains(e.rows()[0], "notes-todo.txt") {
-		t.Fatalf("after open: path %q rows %q", d.Path, e.rows()[:2])
+	if d.Path != file || e.rows()[2] != "buy milk" || !strings.Contains(e.rows()[0], "notes-todo.txt") {
+		t.Fatalf("after open: path %q rows %q", d.Path, e.rows()[:3])
 	}
 	if strings.HasPrefix(e.rows()[7], " Open:") {
 		t.Error("prompt still showing")

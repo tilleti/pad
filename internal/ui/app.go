@@ -123,11 +123,15 @@ func (a *App) syncViews() {
 	}
 }
 
+// headerRows is the height of the tab bar: the tabs, then a rule that opens
+// under the active tab (D-45).
+const headerRows = 2
+
 // Draw renders the whole screen. The caller flushes with s.Show.
 func (a *App) Draw(s api.Screen) {
 	w, h := s.Size()
 	s.Clear()
-	if w <= 0 || h <= 1 {
+	if w <= 0 || h <= headerRows {
 		return
 	}
 	a.drawTabs(s, w)
@@ -136,7 +140,7 @@ func (a *App) Draw(s api.Screen) {
 	e.Title = d.Title()
 	e.NoDirty = d.Kind == app.Scratch
 	e.Notice = a.notice(d)
-	e.drawAt(s, 1, w, h-1)
+	e.drawAt(s, headerRows, w, h-headerRows)
 	a.syncViews()
 	if a.pal != nil {
 		a.pal.Draw(s)
@@ -163,12 +167,15 @@ func (a *App) notice(d *app.Doc) string {
 
 const maxTabCells = 28
 
-// drawTabs renders the tab bar on row 0, scrolled so the active tab shows.
+// drawTabs renders the tab bar on rows 0 and 1, scrolled so the active tab
+// shows. Inactive tabs are grey blocks; the active tab is drawn as an open
+// box whose bottom joins the text area:
+//
+//	  alpha │ beta │ gamma
+//	────────┘      └────────
 func (a *App) drawTabs(s api.Screen, w int) {
-	for x := 0; x < w; x++ {
-		s.SetCell(x, 0, " ", api.StyleDim)
-	}
 	docs := a.WS.Docs()
+	active := a.WS.Active()
 	labels := make([]string, len(docs))
 	widths := make([]int, len(docs))
 	for i, d := range docs {
@@ -178,29 +185,47 @@ func (a *App) drawTabs(s api.Screen, w int) {
 		}
 		l += " "
 		labels[i] = l
-		widths[i] = min(displaywidth.String(l), maxTabCells) + 1 // +1: separator
+		widths[i] = min(displaywidth.String(l), maxTabCells) + 1 // +1: gap or edge
 	}
+	widths[active]++ // the active tab has an edge on both sides
 	// Drop tabs from the left until the active one fits.
-	start, active := 0, a.WS.Active()
+	start := 0
 	for start < active {
 		total := 0
 		for i := start; i <= active; i++ {
 			total += widths[i]
 		}
-		if total <= w {
+		if total <= w-1 {
 			break
 		}
 		start++
 	}
-	x := 0
+	openFrom, openTo := -1, -1 // columns of the active tab's edges
+	x := 1                     // a leading rule cell, so the active tab's corner always has a line to join
 	for i := start; i < len(docs) && x < w; i++ {
-		style := api.StyleDim
 		if i == active {
-			style = api.StyleReverse
-		}
-		x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), style)
-		if x < w {
+			openFrom = x
 			x += putString(s, x, 0, "│", w, api.StyleDim)
+			x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTabActive)
+			openTo = x
+			x += putString(s, x, 0, "│", w, api.StyleDim)
+			continue
+		}
+		if i > start && i != active+1 {
+			x++ // gap between grey blocks
+		}
+		x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTab)
+	}
+	for x := 0; x < w; x++ {
+		switch {
+		case x == openFrom:
+			s.SetCell(x, 1, "┘", api.StyleDim)
+		case x == openTo:
+			s.SetCell(x, 1, "└", api.StyleDim)
+		case x > openFrom && x < openTo:
+			// open under the active tab
+		default:
+			s.SetCell(x, 1, "─", api.StyleDim)
 		}
 	}
 }
