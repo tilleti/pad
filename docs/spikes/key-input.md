@@ -2,7 +2,7 @@
 
 Tool: `spikes/keyinput` (tcell v3.6.0). Date: 2026-11-22. Machine: MacBook Air, macOS. Raw logs are local and git-ignored (`keyinput-*.log`).
 
-**Status: in progress.** Terminals tested: `rex` (TERM_PROGRAM=rex), Terminal.app, and Ghostty (guided run). Still to do: iTerm2, VS Code terminal. Windows and Linux terminals untested (owner has only the Mac for now).
+**Status: results complete for the D-31 terminals (Ghostty, VS Code, Terminal.app); keymap choices await the owner.** Also tested: `rex`. Still to do: iTerm2, VS Code terminal. Windows and Linux terminals untested (owner has only the Mac for now).
 
 ## Terminals
 
@@ -11,6 +11,8 @@ Tool: `spikes/keyinput` (tcell v3.6.0). Date: 2026-11-22. Machine: MacBook Air, 
 | rex | `rex` | 1 (enhanced) | Distinguishes keys that legacy terminals merge. Wheel scrolling arrives as Up/Down arrow events |
 | Terminal.app | `Apple_Terminal` | 0 (legacy) | Classic ambiguities present |
 | Ghostty | `ghostty` | 1 (kitty) | Guided run; full table below |
+| VS Code 1.147 | `vscode` | 1 (kitty) | Guided run; VS Code keeps some keys for itself |
+| Terminal.app 488.9 | `Apple_Terminal` | 0 (legacy) | Guided run (Option as Meta on) |
 
 ## Results
 
@@ -125,4 +127,136 @@ iTerm2 and VS Code terminal; Home, End, PgUp, PgDn, Delete, Insert; Ctrl+X in Te
 | F9 | OK | F9 (key=287 str="" mods=0) |
 | F10 | OK | F10 (key=288 str="" mods=0) |
 | F11 | MERGED | Meta+Rune[c] (key=256 str="c" mods=8) |
+| F12 | OK | F12 (key=290 str="" mods=0) |
+
+## Appendix: VS Code guided table
+
+- TERM: `xterm-256color`
+- TERM_PROGRAM: `vscode`
+- Keyboard protocol: 1 (kitty)
+
+| Key | Result | Arrived as |
+|---|---|---|
+| Ctrl+N | OK | Ctrl+N (key=78 str="" mods=2) |
+| Ctrl+P | OK | Ctrl+P (key=80 str="" mods=2) |
+| Ctrl+S | OK | Ctrl+S (key=83 str="" mods=2) |
+| Ctrl+W | OK | Ctrl+W (key=87 str="" mods=2) |
+| Ctrl+F | OK | Ctrl+F (key=70 str="" mods=2) |
+| Ctrl+Z | OK | Ctrl+Z (key=90 str="" mods=2) |
+| Ctrl+Y | OK | Ctrl+Y (key=89 str="" mods=2) |
+| Ctrl+X | OK | Ctrl+X (key=88 str="" mods=2) |
+| Ctrl+C | OK | Ctrl+C (key=67 str="" mods=2) |
+| Ctrl+V | OK | Ctrl+V (key=86 str="" mods=2) |
+| Ctrl+A | OK | Ctrl+A (key=65 str="" mods=2) |
+| Ctrl+Q | MISSING | - |
+| Ctrl+R | OK | Ctrl+R (key=82 str="" mods=2) |
+| Ctrl+H | OK | Ctrl+H (key=72 str="" mods=2) |
+| Ctrl+I | OK | Ctrl+I (key=73 str="" mods=2) |
+| Ctrl+M | OK | Ctrl+M (key=77 str="" mods=2) |
+| Ctrl+[ | OK | Ctrl+Rune[[] (key=256 str="[" mods=2) |
+| Shift+Tab | OK | Backtab (key=278 str="" mods=0) |
+| Ctrl+Shift+F | OK | Shift+Ctrl+Rune[f] (key=256 str="f" mods=3) |
+| Ctrl+Shift+P | OK | Shift+Ctrl+Rune[p] (key=256 str="p" mods=3) |
+| Ctrl+Tab | MISSING | - |
+| Ctrl+Shift+Tab | MISSING | - |
+| Alt+Left | MERGED | Alt+Rune[b] (key=256 str="b" mods=4) |
+| Alt+Right | MERGED | Alt+Rune[f] (key=256 str="f" mods=4) |
+| Alt+Up | MERGED | Ctrl+Up (key=257 str="" mods=2) |
+| Alt+Down | MERGED | Ctrl+Down (key=258 str="" mods=2) |
+| Alt+a | MERGED | Rune[å] (key=256 str="å" mods=0) |
+| Alt+1 | MERGED | Rune[¡] (key=256 str="¡" mods=0) |
+| Alt+2 | MERGED | Rune[™] (key=256 str="™" mods=0) |
+| Shift+Left | OK | Shift+Left (key=260 str="" mods=1) |
+| Shift+Right | OK | Shift+Right (key=259 str="" mods=1) |
+| Shift+Up | OK | Shift+Up (key=257 str="" mods=1) |
+| Shift+Down | OK | Shift+Down (key=258 str="" mods=1) |
+| Ctrl+Left | MISSING | - |
+| Ctrl+Right | MISSING | - |
+| Home | OK | Home (key=268 str="" mods=0) |
+| End | OK | End (key=269 str="" mods=0) |
+| PgUp | OK | PgUp (key=266 str="" mods=0) |
+| PgDn | OK | PgDn (key=267 str="" mods=0) |
+| Delete | OK | Delete (key=271 str="" mods=0) |
+| Insert | MISSING | - |
+| Ctrl+PgUp | OK | Ctrl+PgUp (key=266 str="" mods=2) |
+| Ctrl+PgDn | OK | Ctrl+PgDn (key=267 str="" mods=2) |
+| Shift+Home | OK | Shift+Home (key=268 str="" mods=1) |
+| Shift+End | OK | Shift+End (key=269 str="" mods=1) |
+| F1 | MISSING | - |
+| F2 | OK | F2 (key=280 str="" mods=0) |
+| F3 | MISSING | - |
+| F4 | OK | F4 (key=282 str="" mods=0) |
+| F5 | MISSING | - |
+| F6 | MISSING | - |
+| F7 | OK | F7 (key=285 str="" mods=0) |
+| F8 | OK | F8 (key=286 str="" mods=0) |
+| F9 | OK | F9 (key=287 str="" mods=0) |
+| F10 | OK | F10 (key=288 str="" mods=0) |
+| F11 | MISSING | - |
+| F12 | OK | F12 (key=290 str="" mods=0) |
+
+## Appendix: Terminal.app guided table
+
+- TERM: `xterm-256color`
+- TERM_PROGRAM: `Apple_Terminal`
+- Keyboard protocol: 0 (legacy)
+
+| Key | Result | Arrived as |
+|---|---|---|
+| Ctrl+N | OK | Ctrl+N (key=78 str="" mods=2) |
+| Ctrl+P | OK | Ctrl+P (key=80 str="" mods=2) |
+| Ctrl+S | OK | Ctrl+S (key=83 str="" mods=2) |
+| Ctrl+W | OK | Ctrl+W (key=87 str="" mods=2) |
+| Ctrl+F | OK | Ctrl+F (key=70 str="" mods=2) |
+| Ctrl+Z | OK | Ctrl+Z (key=90 str="" mods=2) |
+| Ctrl+Y | OK | Ctrl+Y (key=89 str="" mods=2) |
+| Ctrl+X | OK | Ctrl+X (key=88 str="" mods=2) |
+| Ctrl+C | OK | Ctrl+C (key=67 str="" mods=2) |
+| Ctrl+V | OK | Ctrl+V (key=86 str="" mods=2) |
+| Ctrl+A | OK | Ctrl+A (key=65 str="" mods=2) |
+| Ctrl+Q | OK | Ctrl+Q (key=81 str="" mods=2) |
+| Ctrl+R | OK | Ctrl+R (key=82 str="" mods=2) |
+| Ctrl+H | MERGED | Backspace (key=8 str="" mods=0) |
+| Ctrl+I | MERGED | Tab (key=9 str="" mods=0) |
+| Ctrl+M | MERGED | Enter (key=13 str="" mods=0) |
+| Ctrl+[ | MERGED | Esc (key=27 str="" mods=0) |
+| Shift+Tab | OK | Backtab (key=278 str="" mods=0) |
+| Ctrl+Shift+F | MISSING | - |
+| Ctrl+Shift+P | MISSING | - |
+| Ctrl+Tab | MISSING | - |
+| Ctrl+Shift+Tab | MERGED | Backtab (key=278 str="" mods=0) |
+| Alt+Left | MERGED | Alt+Rune[b] (key=256 str="b" mods=4) |
+| Alt+Right | MERGED | Alt+Rune[f] (key=256 str="f" mods=4) |
+| Alt+Up | OK | Alt+Up (key=257 str="" mods=4) |
+| Alt+Down | OK | Alt+Down (key=258 str="" mods=4) |
+| Alt+a | OK | Alt+Rune[a] (key=256 str="a" mods=4) |
+| Alt+1 | OK | Alt+Rune[1] (key=256 str="1" mods=4) |
+| Alt+2 | OK | Alt+Rune[2] (key=256 str="2" mods=4) |
+| Shift+Left | OK | Shift+Left (key=260 str="" mods=1) |
+| Shift+Right | OK | Shift+Right (key=259 str="" mods=1) |
+| Shift+Up | MERGED | Up (key=257 str="" mods=0) |
+| Shift+Down | MERGED | Down (key=258 str="" mods=0) |
+| Ctrl+Left | MISSING | - |
+| Ctrl+Right | MISSING | - |
+| Home | OK | Home (key=268 str="" mods=0) |
+| End | OK | End (key=269 str="" mods=0) |
+| PgUp | OK | PgUp (key=266 str="" mods=0) |
+| PgDn | OK | PgDn (key=267 str="" mods=0) |
+| Delete | OK | Delete (key=271 str="" mods=0) |
+| Insert | MISSING | - |
+| Ctrl+PgUp | MISSING | - |
+| Ctrl+PgDn | MISSING | - |
+| Shift+Home | MISSING | - |
+| Shift+End | MISSING | - |
+| F1 | MERGED | Down (key=258 str="" mods=0) |
+| F2 | OK | F2 (key=280 str="" mods=0) |
+| F3 | OK | F3 (key=281 str="" mods=0) |
+| F4 | OK | F4 (key=282 str="" mods=0) |
+| F5 | OK | F5 (key=283 str="" mods=0) |
+| F6 | OK | F6 (key=284 str="" mods=0) |
+| F7 | OK | F7 (key=285 str="" mods=0) |
+| F8 | OK | F8 (key=286 str="" mods=0) |
+| F9 | OK | F9 (key=287 str="" mods=0) |
+| F10 | OK | F10 (key=288 str="" mods=0) |
+| F11 | MISSING | - |
 | F12 | OK | F12 (key=290 str="" mods=0) |
