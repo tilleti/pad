@@ -2,10 +2,17 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+
+	"github.com/tilleti/pad/internal/buffer"
+	"github.com/tilleti/pad/internal/store"
+	"github.com/tilleti/pad/internal/term"
+	"github.com/tilleti/pad/internal/ui"
 )
 
 const version = "pad dev"
@@ -39,6 +46,49 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	_ = pool
 
-	fmt.Fprintln(stderr, "pad: not implemented yet (Phase 1 in progress)")
+	ed, err := newEditor(fs.Arg(0))
+	if err != nil {
+		fmt.Fprintln(stderr, "pad:", err)
+		return 1
+	}
+	if err := runEditor(ed); err != nil {
+		fmt.Fprintln(stderr, "pad:", err)
+		return 1
+	}
 	return 0
+}
+
+// newEditor builds the editor for the optional file argument: an empty
+// in-memory buffer, or the file's contents. Nothing is written back yet.
+func newEditor(file string) (*ui.Editor, error) {
+	var data []byte
+	title := "Untitled"
+	if file != "" {
+		var err error
+		if data, _, err = store.Read(file); err != nil {
+			return nil, err
+		}
+		title = filepath.Base(file)
+	}
+	buf, err := buffer.New(data)
+	notice := "(not saved: Phase 1 in progress)"
+	if errors.Is(err, buffer.ErrInvalidUTF8) {
+		notice = "(read-only: not valid UTF-8)"
+	} else if err != nil {
+		return nil, err
+	}
+	ed := ui.NewEditor(buf)
+	ed.Title = title
+	ed.Notice = notice
+	return ed, nil
+}
+
+// runEditor takes over the terminal until the user quits.
+func runEditor(ed *ui.Editor) error {
+	screen, err := term.New()
+	if err != nil {
+		return err
+	}
+	defer screen.Fini()
+	return ui.Run(screen, ed)
 }
