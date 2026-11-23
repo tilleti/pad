@@ -31,7 +31,7 @@ func TestResolvePrecedence(t *testing.T) {
 		t.Errorf("state = %q, want suffix st", d.State)
 	}
 
-	d, err = Resolve(envOf(map[string]string{"PAD_POOL": envPool}), runtime.GOOS, tmp, "")
+	d, err = Resolve(envOf(map[string]string{"PAD_POOL": envPool, "LOCALAPPDATA": tmp}), runtime.GOOS, tmp, "")
 	if err != nil {
 		t.Fatal(err)
 	}
