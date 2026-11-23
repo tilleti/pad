@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/tilleti/pad/internal/buffer"
@@ -685,4 +686,48 @@ func (ws *Workspace) recoveryDeleteTask(d *Doc) task {
 		removeRecovery(sd, path)
 		return func() { d.hasRecovery = false }
 	}
+}
+
+// --- language ---
+
+// SetLanguage changes a scratch's extension (D-34); ext may omit its leading
+// dot. A scratch that was never written just remembers it. Otherwise pending
+// edits are saved first (synchronously, after any running write finished), so
+// no text is lost, and then the pool file is renamed. The outcome is reported
+// in Status.
+func (ws *Workspace) SetLanguage(d *Doc, ext string) {
+	if d.Kind != Scratch {
+		ws.setStatus("Set Language works on scratches; use Save As to rename a file")
+		return
+	}
+	ext = strings.TrimSpace(ext)
+	if !strings.HasPrefix(ext, ".") {
+		ext = "." + ext
+	}
+	if !pool.ValidExt(ext) {
+		ws.setStatus("Not a valid extension: %s", ext)
+		return
+	}
+	ws.waitDoc(d) // never race the worker
+	if d.ID == "" {
+		d.Ext = ext
+		ws.setStatus("Language set: %s", ext)
+		return
+	}
+	ws.Observe()
+	if ws.pending(d) {
+		ws.runSync(ws.taskFor(d))
+	}
+	sc, err := ws.pool.SetExt(d.ID, ext, d.stamp)
+	switch {
+	case errors.Is(err, pool.ErrChanged):
+		ws.setStatus("Changed elsewhere; not renamed")
+		return
+	case err != nil:
+		ws.setStatus("Cannot set language: %v", err)
+		return
+	}
+	d.Ext = sc.Ext
+	// The rename keeps content and mtime, so d.stamp still matches the file.
+	ws.setStatus("Language set: %s", sc.Ext)
 }

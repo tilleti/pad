@@ -79,6 +79,9 @@ func Open(root string) (*Pool, error) {
 // Root returns the absolute pool folder.
 func (p *Pool) Root() string { return p.root }
 
+// ValidExt reports whether ext (with its dot) is acceptable for a scratch.
+func ValidExt(ext string) bool { return validExt(ext) }
+
 func validExt(ext string) bool {
 	if len(ext) < 2 || len(ext) > 16 || ext[0] != '.' {
 		return false
