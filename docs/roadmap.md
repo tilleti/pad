@@ -16,11 +16,13 @@ Answer the risky questions before building on them.
 
 Go skeleton and CI on all three OSes; pool as an object; text editing core (cursor, selection, undo, clipboard); Ctrl+N creates a scratch; autosave; session restore; tabs; Save As; open files; F1 command palette.
 
+Dogfooding fixes (D-45 to D-47): tab styling and a gap under the tab bar; soft word wrap; delete a scratch to trash.
+
 *Done when:* type into a scratch, kill the process mid-typing, relaunch, and the text and tabs are back; same on all three OSes in CI; unit tests for buffer, pool and store.
 
 ## Phase 2: Find anything
 
-Ctrl+P go-anywhere; find and replace in a buffer; search across scratches and a chosen folder; project labels; pinning.
+Ctrl+P go-anywhere; find and replace in a buffer; basic mouse support and the menu-bar decision (D-48); search across scratches and a chosen folder; project labels; pinning.
 
 *Done when:* any scratch from a pool of a few thousand is reachable in under a few keystrokes; replace across files shows a preview before applying.
 
@@ -32,17 +34,17 @@ Chroma highlighting; the autosave-real-files setting; conflict copies; local his
 
 ## Phase 4: LSP
 
-Diagnostics, hover, go-to-definition, completion for the first languages (to be chosen). Scratches are real files with extensions, so they get this too.
+Diagnostics, hover, go-to-definition, completion for the first languages (to be chosen); spell checking through an LSP spelling server (D-49). Scratches are real files with extensions, so they get this too.
 
 *Done when:* the first chosen language works in both a file and a scratch.
 
 ## Phase 5: Polish
 
-Retention and trash, themes, packaging (winget, Homebrew tap, Scoop), documentation.
+Retention and trash, themes, optional vertical tabs, packaging (winget, Homebrew tap, Scoop), documentation.
 
 ## Optional
 
-A tiny `pad new / ls / search` CLI over the same pool; mouse support; FTS5 index; tree-sitter. Not scheduled.
+A tiny `pad new / ls / search` CLI over the same pool; FTS5 index; tree-sitter. Not scheduled.
 
 ## Agent workflow
 

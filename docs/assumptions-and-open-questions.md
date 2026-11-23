@@ -16,7 +16,7 @@ These came from the first AI-generated doc set. Treat them as ideas to confirm, 
 | Restore everything, including search history | Layout, tabs and cursor positions plausible; search history unconfirmed |
 | A minimal set of built-in themes | Unconfirmed |
 | Vim keybindings as an optional extra | Unconfirmed; modal editing is out of scope for now |
-| Mouse support | Assumed; unconfirmed |
+| Mouse support | Decided: basic mouse in Phase 2 (D-48) |
 | "A weekend MVP" | Rejected: the agreed scope is larger |
 | Daily notes | Explicitly not needed (D-09) |
 | Success metric: launching PAD instead of Notepad, a browser tab or a temp file | Proposed in `vision.md`; unconfirmed |
@@ -100,8 +100,8 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).
-2. **Which Windows and Linux terminals and Windows versions to support.** macOS is decided (D-31). tcell v3 needs Windows 10 build 1703 or newer; POSIX-semantics rename needs 1607+ (spike 2).
-3. **Mouse support:** confirm scope.
+2. **Which Linux terminals, other Windows terminals and Windows versions to support.** macOS is decided (D-31); Windows Terminal is supported (D-50). tcell v3 needs Windows 10 build 1703 or newer; POSIX-semantics rename needs 1607+ (spike 2).
+3. ~~**Mouse support:**~~ decided (D-48); menu bar to be decided in the Phase 2 spec.
 4. **Theme and colors:** how many themes, light and dark.
 5. **Optional `pad` CLI** (`pad new`, `pad ls`, `pad search`) over the same pool: include in Phase 0 or 1?
 6. **First LSP languages.**
