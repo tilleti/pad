@@ -1,62 +1,47 @@
 # Project status and handoff
 
-Last updated: 2026-11-22. Branch: `phase-0` (not pushed). Read this first when resuming; then `docs/decisions.md` and `docs/spikes/phase-0.md`.
+Last updated: 2026-11-22 (second session). Branch: `phase-0` (local only; push blocked, see below). Read this first when resuming; then `docs/decisions.md` and `docs/spikes/phase-0.md`.
 
 ## Where we are
 
-Design is complete and consolidated; Phase 0 (cross-OS spikes) is in progress. Spike 1 (key input) is partly done. No production code exists (`cmd/` and `internal/` are not created).
+Phase 0 (cross-OS spikes). All three spike tools exist; macOS results are written up. What remains is owner terminal testing, the Windows/Linux CI run, and owner review. The Phase 1 spec is drafted (`docs/phase-1.md`) and awaits review. No production code (`cmd/`, `internal/`) yet.
 
-## What was done (2026-11-22 session)
+| Spike | Tool | Write-up | Remaining |
+|---|---|---|---|
+| 1 Key input | `spikes/keyinput` (free-form, and `-guided` checklist that writes a results table) | `docs/spikes/key-input.md` (rex, Terminal.app) | Owner: guided run in iTerm2, VS Code terminal, Terminal.app retest |
+| 2 Atomic save | `spikes/atomicsave` + `.github/workflows/spikes.yml` | `docs/spikes/atomic-save.md` (macOS + iCloud done) | CI run for Windows/Linux; second-device iCloud test (owner) |
+| 3 Clipboard | `spikes/clipboard` | `docs/spikes/clipboard.md` (tcell research, macOS native) | Owner: terminal matrix incl. tmux and SSH |
 
-1. Reviewed the repo, memory and docs; confirmed the design docs (`docs/decisions.md` D-01 to D-28) are the source of truth.
-2. Added `CLAUDE.md` (imports `AGENTS.md`, session checklist) and the Phase 0 spec `docs/spikes/phase-0.md`.
-3. Recorded decisions: D-29 MIT license, D-30 module path `github.com/tilleti/pad`. Narrowed the license open question to release channels.
-4. Owner decisions for Phase 0: Mac only for now; work on a `phase-0` branch, not `main`; review each spike before the next; order is key-input, atomic save, clipboard.
-5. Wrote and fixed the key-input tester `spikes/keyinput/main.go` (tcell v3.6.0). Compiles and runs on the owner's Mac.
-6. Ran it in two terminals and wrote interim results in `docs/spikes/key-input.md`.
+## Owner decisions this session (recorded in `docs/spikes/phase-0.md`)
 
-### Commits
+Spikes run in parallel and are reviewed together; `phase-0` is pushed and a spikes-only CI workflow runs on Windows/Ubuntu/macOS; a temporary iCloud Drive folder may be used (done, deleted); the Phase 1 spec may be drafted now (no Phase 1 code until approved).
 
-| Commit | Branch | What |
-|---|---|---|
-| `e9a3813` | main, phase-0 | CLAUDE.md and Phase 0 spec |
-| `dae404f` | phase-0 | D-29, D-30, plan updates |
-| `6726ed0` | phase-0 | key-input tester and go.mod |
-| `cb46e8d` | phase-0 | fix for tcell v3 event API |
-| `ad08aa4` | phase-0 | interim key-input results |
+## Blocker: pushing
 
-`main` contains only up to `e9a3813`. Nothing is pushed to `origin`.
+- SSH push fails in Claude Code's shell (`Permission denied (publickey)`: the key is not loaded there).
+- HTTPS push via `gh` is rejected because adding a workflow file needs the `workflow` scope. Fix (owner, opens a browser): `gh auth refresh -s workflow`, then the agent can push.
 
-## Key findings so far (details in `docs/spikes/key-input.md`)
+## Key findings
 
-- Terminal.app uses the legacy keyboard protocol (tcell reports 0): Ctrl+H, I, M and [ merge with Backspace, Tab, Enter and Esc. The `rex` terminal uses an enhanced protocol (1) and keeps them distinct. PAD must work in both.
-- On macOS, Ctrl+arrows, Ctrl+Shift+letter, Ctrl+Tab and F11 never reach the program in either terminal.
-- Alt+Left/Right arrive as Alt+b / Alt+f in Terminal.app. Alt+Up/Down work.
-- Ctrl+S and Ctrl+Q are not eaten by flow control.
-- Home, End, PgUp, PgDn, Delete: not seen in Terminal.app; retest.
-- Paste arrives as a paste event; resize works.
-- Proposed keymap changes (not yet applied to `keybindings.md`): drop Ctrl+H for Replace (use Ctrl+R plus palette); make tab switching palette-driven or test other keys; keep Ctrl+Shift, Ctrl+arrows and Ctrl+Tab actions palette-only on macOS.
+- **Keys:** Terminal.app is legacy (Ctrl+H/I/M/[ merge with Backspace/Tab/Enter/Esc); Ctrl+Shift+letter, Ctrl+arrows, Ctrl+Tab, F11 never arrive on macOS. Keymap draft updated: Replace is Ctrl+R; tab switching is palette-first until a key is confirmed.
+- **Atomic save:** temp + fsync + rename never left a partial file in 1000 kills locally and 300 in iCloud Drive; the naive control did (10 of 100). fsync costs ~8 ms per save on macOS. Stale temp files must be swept on start. No iCloud conflict copies from rapid single-machine saves.
+- **Clipboard:** tcell's clipboard is OSC 52 only (all OSes), caps replies at 64 KiB, and `HasClipboard()` is unreliable. Preliminary: native tools locally, OSC 52 write over SSH, internal fallback.
+- **tcell v3 quirks:** Ctrl+letter arrives as `KeyCtrlX` in legacy mode but as rune + `ModCtrl` in enhanced mode; Shift+Tab is `KeyBacktab` vs Tab + Shift likewise; kitty protocol sends key-release events (`Pressed()==false`) to ignore.
 
-## tcell v3.6.0 API notes
+## Next steps
 
-- Events: `screen.EventQ()` returns a channel (there is no `PollEvent`). Key events have `Key()`, `Str()`, `Name()`, `Modifiers()`, `Pressed()`, `Repeat()`. There is no `Rune()`.
-- Useful extras: `KeyboardProtocol()`, `EnablePaste()`, and for the clipboard spike `SetClipboard`, `GetClipboard`, `HasClipboard` on `Screen`. Check whether these already do OSC 52 before building anything.
-- API reference: https://pkg.go.dev/github.com/gdamore/tcell/v3
-
-## Next steps (in order)
-
-1. **Finish spike 1.** Retest in iTerm2 and the VS Code terminal; retest Home/End/PgUp/PgDn/Delete/Insert, Ctrl+X, Alt+Left/Right with Option-as-Meta on and off, Alt+number, Ctrl+PgUp/PgDn. Real-terminal checks need a real terminal; a pty or tmux harness can smoke-test the tester but cannot stand in for iTerm2 or VS Code.
-2. **Apply the keymap changes** to `docs/keybindings.md`, finalize `docs/spikes/key-input.md`, owner reviews.
-3. **Spike 2: atomic save and file watching** (`docs/spikes/phase-0.md`). Includes a kill-mid-write loop of 1000 iterations and change detection in a synced folder. Linux behavior can be approximated in Apple's `container` tool (Apple silicon, macOS 15+); Windows is untested for now.
-4. **Spike 3: clipboard** (native tools versus OSC 52, locally and over SSH; check tcell's built-in clipboard methods first).
-5. **Merge `phase-0` into `main`** once write-ups are reviewed; then write the Phase 1 spec (starts with CI on all three OSes).
+1. Owner: `gh auth refresh -s workflow` so the agent can push and run CI.
+2. Owner: run `go run ./spikes/keyinput -guided` in iTerm2, VS Code terminal and Terminal.app; run `go run ./spikes/clipboard` per its README. Leave the generated `.md` files in the repo root (git-ignored) for the agent to fold in.
+3. Agent: fold CI and owner results into the three write-ups; finalize `docs/keybindings.md`.
+4. Owner: review the three write-ups and `docs/phase-1.md` (confirm or change P-1 to P-15).
+5. Merge `phase-0` into `main`; record confirmed P-items as D-31 onward; start Phase 1 (PR 1: skeleton + CI).
 
 ## Open questions still pending
 
-Supported terminals and Windows versions; mouse support (note: this session showed some terminals turn the scroll wheel into arrow keys); themes; the optional `pad` CLI; first LSP languages; self-update and telemetry; per-pool settings; release channels (winget, Homebrew, Scoop).
+Supported terminals and Windows versions; mouse support; themes; the optional `pad` CLI; first LSP languages; self-update and telemetry; per-pool settings; release channels.
 
 ## Environment notes
 
-- Go 1.27.4 (Homebrew, darwin/arm64) on the owner's MacBook Air. Run `go mod tidy` after pulling.
-- Key-input logs (`keyinput-*.log`) are git-ignored; each run writes a new file in the current directory.
-- Claude Cowork sessions run commands in a Linux VM that cannot run the Mac's Go, and git there leaves `.lock` and `tmp_obj_*` files in `.git` unless deletion is approved. Claude Code on the Mac does not have this limitation.
+- Go 1.27.4 on the owner's Mac; Claude Code can build, run and test directly. No Docker/`container` installed, so Linux and Windows come from CI.
+- Spike logs and result files (`keyinput-*`, `clipboard-*`) and root-level binaries (`/bin/`, `/keyinput`, ...) are git-ignored.
+- Agent cost approach: Opus plans, reviews and writes judgment docs; Sonnet writes code and tests; Haiku does mechanical runs and edits.

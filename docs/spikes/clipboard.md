@@ -1,0 +1,44 @@
+# Spike 3: clipboard
+
+Tool: `spikes/clipboard` (see its README for the manual checklist). Date: 2026-11-22. **Status: research and tool done; terminal tests pending (owner).**
+
+## What tcell v3.6.0 provides
+
+Read from tcell's source (`tscreen.go`, `input.go`, `paste.go`):
+
+- `SetClipboard` / `GetClipboard` use the terminal's clipboard escape sequence (**OSC 52**) only, on every OS, including Windows (there is no Win32 clipboard code in tcell).
+- `SetClipboard` always sends the sequence, base64-encoded, with no size limit on tcell's side. The terminal may ignore it.
+- `GetClipboard` asks the terminal; the reply arrives later as an `*tcell.EventClipboard` on the event queue. A reply that fails to decode is dropped silently. It is disabled for the `st` terminal.
+- Replies larger than **64 KiB are discarded** by default (`OptControlStringLimit`; 0 = unlimited).
+- `HasClipboard()` is true only if the terminal advertises clipboard support in its startup reply. Many terminals support OSC 52 without saying so, and tcell skips the startup query for Terminal.app, so **`HasClipboard()` cannot be trusted**.
+- Nothing special for tmux: the sequence reaches the real terminal only with `set -g set-clipboard on`.
+
+## Native tools
+
+The spike has a `native` package: `pbcopy`/`pbpaste` on macOS; `wl-copy`/`wl-paste`, then `xclip`, then `xsel` on Linux; the Win32 clipboard via `golang.org/x/sys` on Windows (no CGO; compiles, never run).
+
+| Check | Result |
+|---|---|
+| macOS native round-trip (ASCII, multiline, accents, CJK, emoji) | Pass (unit test; restores the user's clipboard afterwards) |
+| Windows native | Compiles; untested |
+| Linux native | Compiles; untested (a container has no clipboard) |
+
+## Terminal matrix (owner to fill in with `go run ./spikes/clipboard`)
+
+| Terminal | OSC 52 write | OSC 52 read | Max size written | Notes |
+|---|---|---|---|---|
+| Terminal.app | | | | |
+| iTerm2 | | | | Needs "Applications in terminal may access clipboard" |
+| VS Code terminal | | | | |
+| tmux (inside one of the above) | | | | `set -g set-clipboard on` |
+| Over SSH | | | | |
+| Windows Terminal, Linux | untested | | | |
+
+## Preliminary recommendation
+
+- **Locally:** native tools first (reliable read and write, no size limits or permission settings).
+- **Over SSH, or when no native tool exists:** OSC 52 write, always attempted regardless of `HasClipboard()`. Paste usually comes in as a bracketed paste from the terminal anyway.
+- **OSC 52 read:** best effort only.
+- **Neither works:** internal clipboard, with a one-time notice.
+
+To be confirmed once the terminal matrix is filled in.
