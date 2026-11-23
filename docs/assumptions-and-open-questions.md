@@ -120,3 +120,9 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 2. A row breaks after the last space that fits; a longer word is split between characters. Spaces at a break hang at the end of the row and are not drawn; a cursor among them shows at the last column.
 3. Up/Down and PgUp/PgDn move by screen row and keep the column the run of moves started from. Home, End, Smart Home and selection commands still work on the whole line.
 4. Tabs in a wrapped row expand from the start of that row.
+
+## Palette cleanup (2026-11-23, not yet confirmed)
+
+1. The full command list (F1, or Ctrl+P then `>`) leaves out "quiet" commands: plain cursor moves, Backspace/Delete/Newline/Insert Tab, Go to Tab N (go-anywhere already lists tabs) and "Show All Commands" itself. Typing finds them as before, so every action stays reachable (invariant 6). Selection commands stay listed because Terminal.app cannot send some Shift keys.
+2. The last 5 commands run from the palette come first, newest first (a quiet one too, while it is recent). The rest is sorted by title, so categories group together. The recent list is per run, not saved.
+3. Matching: a title that starts with the whole query gets a bonus, so typing a title from its start always finds it first ("Select: Line" before "Select: Line End").

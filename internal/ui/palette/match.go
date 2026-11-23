@@ -13,6 +13,7 @@ const (
 	bonusWordStart   = 8  // matched rune starts a word (after a non-alphanumeric, or a camelCase hump)
 	bonusPrefix      = 12 // matched rune is the first rune of the text (beats word start)
 	penaltyGap       = 1  // per unmatched rune skipped between two matches
+	bonusWholePrefix = 20 // the text starts with the whole query (typing a title from the start)
 	maxMatchRunes    = 256
 )
 
@@ -108,6 +109,24 @@ func Match(query, text string) (score int, positions []int, ok bool) {
 	for i, j := m-1, bj; i >= 0; i-- {
 		positions[i] = j
 		j = from[i][j]
+	}
+	// Typing a title from its start must find it, even when a later word
+	// start scores a little higher for the last rune ("Select: Line" vs
+	// "Select: Line End"): score the plain prefix alignment and prefer it.
+	if string(lt[:m]) == string(q) {
+		ps := bonusWholePrefix
+		for j := 0; j < m; j++ {
+			ps += scoreMatch + bonus[j]
+			if j > 0 {
+				ps += bonusConsecutive
+			}
+		}
+		if ps >= best {
+			best = ps
+			for i := range positions {
+				positions[i] = i
+			}
+		}
 	}
 	return best, positions, true
 }

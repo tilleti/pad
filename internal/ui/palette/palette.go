@@ -18,6 +18,10 @@ type Item struct {
 	ID    string // returned in Result when the item is run
 	Title string // matched and shown
 	Hint  string // right-aligned key binding text, "" for palette-only
+	// Quiet items are left out of the full list (an empty query) to keep it
+	// short, but still match when the user types: every action stays
+	// reachable (invariant 6).
+	Quiet bool
 }
 
 // Provider returns the go-anywhere items for a query, already filtered and
@@ -110,6 +114,9 @@ func (p *Palette) refresh() {
 	q := p.matchText()
 	if p.CommandMode() {
 		p.results = Filter(p.commands, q)
+		if q == "" {
+			p.results = dropQuiet(p.results)
+		}
 	} else {
 		p.results = nil
 		for _, f := range p.providers {
@@ -178,4 +185,15 @@ func (p *Palette) move(d int, wrap bool) {
 		s = n - 1
 	}
 	p.sel = s
+}
+
+// dropQuiet returns items without the Quiet ones.
+func dropQuiet(items []Item) []Item {
+	out := items[:0]
+	for _, it := range items {
+		if !it.Quiet {
+			out = append(out, it)
+		}
+	}
+	return out
 }
