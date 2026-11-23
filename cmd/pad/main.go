@@ -55,15 +55,6 @@ func edit(poolFlag string, files []string) (err error) {
 	if err != nil {
 		return err
 	}
-	// state resolves symlinks only in folders that exist, so the first run
-	// (no pool yet) and later runs would map to different state folders where
-	// a parent is a link (macOS /var). Create the pool, then resolve again.
-	if err := os.MkdirAll(dirs.Pool, 0o700); err != nil {
-		return err
-	}
-	if dirs, err = state.ResolveDefault(poolFlag); err != nil {
-		return err
-	}
 	ws, err := app.Start(app.StartOptions{Dirs: dirs, Files: files})
 	if err != nil {
 		return err

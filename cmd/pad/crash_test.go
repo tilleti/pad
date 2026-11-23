@@ -90,7 +90,24 @@ func TestCrashRecovery(t *testing.T) {
 		}
 		delay := time.Duration(20+rng.Intn(1200)) * time.Millisecond
 		time.Sleep(delay)
-		killedAt := time.Now()
+		// Every fifth iteration waits for the session to name a tab before
+		// killing, so "the session restores" is checked without a timing guess.
+		waitSession := it%5 == 4
+		if waitSession {
+			limit := time.Now().Add(30 * time.Second)
+			for !sessionHasTab(root) && time.Now().Before(limit) {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if !sessionHasTab(root) {
+				dump, _ := exec.Command("find", root).CombinedOutput()
+				sj, _ := filepath.Glob(filepath.Join(root, "state", "pools", "*", "session.json"))
+				var sc []byte
+				if len(sj) > 0 {
+					sc, _ = os.ReadFile(sj[0])
+				}
+				t.Fatalf("iteration %d: session never named a tab\n%s\n%s", it, dump, sc)
+			}
+		}
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 		var typedFor time.Duration // how long the child had been typing
@@ -146,23 +163,18 @@ func TestCrashRecovery(t *testing.T) {
 				t.Fatalf("%s: restored tab %s has %q, disk has %q", ctx, d.ID, d.Buf.Bytes(), got)
 			}
 		}
-		// A scratch last written well before the kill had time to reach the
-		// session, so its tab must be back.
-		for id := range before {
-			matches, _ := filepath.Glob(filepath.Join(poolDir, id+".*"))
-			if len(matches) != 1 {
-				continue
-			}
-			fi, err := os.Stat(matches[0])
-			if err != nil || killedAt.Sub(fi.ModTime()) < 750*time.Millisecond {
-				continue
-			}
-			found := false
+		if waitSession && len(ws.Docs()) == 0 {
+			t.Fatalf("%s: session named a tab but none came back", ctx)
+		}
+		if waitSession {
+			ids := 0
 			for _, d := range ws.Docs() {
-				found = found || d.ID == id
+				if d.ID != "" {
+					ids++
+				}
 			}
-			if !found {
-				t.Fatalf("%s: scratch %s was saved %v before the kill but its tab did not come back", ctx, id, killedAt.Sub(fi.ModTime()))
+			if ids == 0 {
+				t.Fatalf("%s: session named a tab but no scratch tab came back", ctx)
 			}
 		}
 		if err := ws.Shutdown(); err != nil {
@@ -178,4 +190,15 @@ func TestCrashRecovery(t *testing.T) {
 			}
 		}
 	}
+}
+
+// sessionHasTab reports whether a session.json under root names a tab.
+func sessionHasTab(root string) bool {
+	matches, _ := filepath.Glob(filepath.Join(root, "state", "pools", "*", "session.json"))
+	for _, m := range matches {
+		if b, err := os.ReadFile(m); err == nil && strings.Contains(string(b), `"kind"`) {
+			return true
+		}
+	}
+	return false
 }

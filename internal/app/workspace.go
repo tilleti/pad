@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -398,7 +399,7 @@ func (ws *Workspace) pending(d *Doc) bool {
 		if d.explicit {
 			return true
 		}
-		if d.missing || d.isEmptyNew() {
+		if d.missing || d.halted || d.isEmptyNew() {
 			return false
 		}
 		return v != d.persisted
@@ -414,12 +415,12 @@ func (ws *Workspace) pending(d *Doc) bool {
 }
 
 // deadline is when d's next background write is due.
-func (ws *Workspace) deadline(d *Doc) (time.Time, bool) {
+func (ws *Workspace) deadline(d *Doc, now time.Time) (time.Time, bool) {
 	if d.inflight || !ws.pending(d) {
 		return time.Time{}, false
 	}
 	if d.urgent || d.explicit || d.lastEdit.IsZero() {
-		return ws.clock.Now(), true
+		return now, true
 	}
 	t := d.lastEdit.Add(AutosaveDelay)
 	if !d.firstEdit.IsZero() {
@@ -433,12 +434,13 @@ func (ws *Workspace) deadline(d *Doc) (time.Time, bool) {
 // NextDeadline is when Tick next has work to start; ok is false if nothing is
 // scheduled. The event loop sleeps until then (or until an event or result).
 func (ws *Workspace) NextDeadline() (t time.Time, ok bool) {
+	now := ws.clock.Now()
 	for _, d := range ws.docs {
-		if dl, has := ws.deadline(d); has && (!ok || dl.Before(t)) {
+		if dl, has := ws.deadline(d, now); has && (!ok || dl.Before(t)) {
 			t, ok = dl, true
 		}
 	}
-	if dl, has := ws.sessionDeadline(); has && (!ok || dl.Before(t)) {
+	if dl, has := ws.sessionDeadline(now); has && (!ok || dl.Before(t)) {
 		t, ok = dl, true
 	}
 	return t, ok
@@ -449,11 +451,11 @@ func (ws *Workspace) Tick() {
 	ws.Observe()
 	now := ws.clock.Now()
 	for _, d := range ws.docs {
-		if dl, ok := ws.deadline(d); ok && !dl.After(now) {
+		if dl, ok := ws.deadline(d, now); ok && !dl.After(now) {
 			ws.launch(&d.inflight, ws.taskFor(d))
 		}
 	}
-	if dl, ok := ws.sessionDeadline(); ok && !dl.After(now) {
+	if dl, ok := ws.sessionDeadline(now); ok && !dl.After(now) {
 		ws.launch(&ws.sess.inflight, ws.sessionTask())
 	}
 }
@@ -556,11 +558,10 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 	p := ws.pool
 	return func() func() {
 		var (
-			res   store.Result
-			st    store.Stamp
-			sc    pool.Scratch
-			fresh store.Stamp
-			err   error
+			res store.Result
+			st  store.Stamp
+			sc  pool.Scratch
+			err error
 		)
 		switch {
 		case id == "":
@@ -570,11 +571,18 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 		default:
 			res, err = p.Save(id, data, last)
 		}
+		var moved pool.Scratch
+		var movedStamp store.Stamp
+		moveOK := false
 		if err == nil && res.Conflict {
-			// Our text is in the conflict copy. Adopt the file now on disk as
-			// our base so later saves do not conflict again.
-			if s, gerr := p.Get(id); gerr == nil {
-				_, fresh, _ = store.Read(s.Path)
+			// Our text is in the conflict copy. Continue it in a brand-new
+			// scratch so the externally changed file is never written by us;
+			// drop the conflict copy only once the new file reads back equal.
+			if sc2, st2, cerr := p.Create(ext, data); cerr == nil {
+				if got, _, rerr := store.Read(sc2.Path); rerr == nil && bytes.Equal(got, data) {
+					moved, movedStamp, moveOK = sc2, st2, true
+					_ = os.Remove(res.ConflictPath)
+				}
 			}
 		}
 		return func() {
@@ -591,9 +599,12 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 			case res.Missing:
 				d.missing = true
 				ws.setStatus("Scratch file was deleted elsewhere — Ctrl+S to re-save")
+			case res.Conflict && moveOK:
+				d.ID, d.stamp, d.persisted, d.missing, d.halted = moved.ID, movedStamp, ver, false, false
+				ws.setStatus("Changed elsewhere: your text continues in a new scratch; the other version is kept")
 			case res.Conflict:
-				d.stamp, d.persisted, d.missing = fresh, ver, false
-				ws.setStatus("Changed elsewhere — your text saved to %s", filepath.Base(res.ConflictPath))
+				d.halted, d.persisted = true, ver
+				ws.setStatus("Changed elsewhere: your text is in %s; autosave stopped for this tab", filepath.Base(res.ConflictPath))
 			default:
 				d.stamp, d.persisted, d.missing = res.Stamp, ver, false
 				if explicit {
@@ -609,9 +620,8 @@ func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
 	path, last, sd := d.Path, d.stamp, ws.stateDir
 	return func() func() {
 		var (
-			res   store.Result
-			fresh store.Stamp
-			err   error
+			res store.Result
+			err error
 		)
 		if restore {
 			res.Stamp, err = store.Write(path, data, 0o644)
@@ -621,7 +631,7 @@ func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
 		switch {
 		case err != nil:
 		case res.Conflict:
-			_, fresh, _ = store.Read(path)
+			removeRecovery(sd, path) // our text now lives in the conflict file
 		case !res.Missing:
 			removeRecovery(sd, path)
 		}
@@ -633,10 +643,14 @@ func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
 				d.missing = true
 				ws.setStatus("File was deleted elsewhere — Ctrl+S to re-save")
 			case res.Conflict:
-				// Our text is in the conflict copy. The buffer stays dirty, and
-				// the file on disk becomes our base for the next explicit save.
-				d.stamp, d.missing = fresh, false
-				ws.setStatus("Changed elsewhere — your text saved to %s", filepath.Base(res.ConflictPath))
+				// The tab moves to the conflict copy; the original is never
+				// written by us again.
+				d.Path, d.stamp, d.missing = res.ConflictPath, res.Stamp, false
+				d.persisted, d.hasRecovery = ver, false
+				if d.Buf.Version() == ver {
+					d.Buf.MarkSaved()
+				}
+				ws.setStatus("Changed elsewhere: saved your version as %s; the original file is untouched", filepath.Base(res.ConflictPath))
 			default:
 				d.stamp, d.missing = res.Stamp, false
 				d.persisted, d.hasRecovery = ver, false

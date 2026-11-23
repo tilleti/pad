@@ -295,38 +295,44 @@ func TestSecondInstanceStartsBlankAndLeavesSession(t *testing.T) {
 	}
 }
 
-func TestConflictOnScratch(t *testing.T) {
+func TestConflictOnScratchMovesToNewScratch(t *testing.T) {
 	e := newEnv(t)
 	ws := e.start()
 	d := ws.ActiveDoc()
 	d.Buf.Type("one")
 	e.step(ws, time.Second)
-	path := e.scratches()[0].Path
+	orig := e.scratches()[0]
 
-	if err := os.WriteFile(path, []byte("external edit!!"), 0o600); err != nil {
+	if err := os.WriteFile(orig.Path, []byte("external edit!!"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	d.Buf.Type(" two")
 	e.step(ws, time.Second)
-
-	if got := readFile(t, path); got != "external edit!!" {
-		t.Errorf("original was touched: %q", got)
+	if !strings.Contains(ws.Status, "Changed elsewhere") || d.ID == orig.ID {
+		t.Fatalf("status %q, doc ID %q (orig %q)", ws.Status, d.ID, orig.ID)
 	}
-	cs := e.conflicts()
-	if len(cs) != 1 || readFile(t, cs[0].Path) != "one two" {
-		t.Fatalf("conflict copies: %v", cs)
+	for i := 0; i < 2; i++ { // two more autosaves must not touch the original
+		d.Buf.Type("+")
+		e.step(ws, time.Second)
+		if got := readFile(t, orig.Path); got != "external edit!!" {
+			t.Fatalf("original overwritten after autosave %d: %q", i+1, got)
+		}
 	}
-	if !strings.Contains(ws.Status, "Changed elsewhere") || !strings.Contains(ws.Status, filepath.Base(cs[0].Path)) {
-		t.Errorf("status = %q", ws.Status)
+	if n := len(e.conflicts()); n != 0 {
+		t.Errorf("%d conflict copies left", n)
 	}
-	// Future saves must not conflict again.
-	d.Buf.Type(" three")
-	e.step(ws, time.Second)
-	if n := len(e.conflicts()); n != 1 {
-		t.Errorf("%d conflict copies after the next save, want 1", n)
+	sc := e.scratches()
+	if len(sc) != 2 {
+		t.Fatalf("scratches = %v", sc)
 	}
-	if got := readFile(t, path); got != "one two three" {
-		t.Errorf("file after next save = %q", got)
+	var mine string
+	for _, s := range sc {
+		if s.ID == d.ID {
+			mine = readFile(t, s.Path)
+		}
+	}
+	if mine != "one two++" {
+		t.Errorf("new scratch holds %q", mine)
 	}
 }
 
@@ -444,19 +450,28 @@ func TestSaveRealFile(t *testing.T) {
 	if n := len(listRecovery(ws.StateDir())); n != 0 {
 		t.Errorf("recovery copy kept after save: %d", n)
 	}
-	// An external change makes the next save a conflict copy.
+	// An external change makes the save go to a conflict copy, and the tab
+	// follows it; the original is never written again.
 	if err := os.WriteFile(path, []byte("changed behind our back"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	d.Buf.Type("more ")
 	ws.Save(d)
 	ws.Settle()
-	if got := readFile(t, path); got != "changed behind our back" {
-		t.Errorf("file overwritten: %q", got)
-	}
 	matches, _ := filepath.Glob(filepath.Join(e.work, "f.conflict-*"))
-	if len(matches) != 1 || !strings.Contains(ws.Status, "Changed elsewhere") {
-		t.Errorf("conflict copies %v, status %q", matches, ws.Status)
+	if len(matches) != 1 || !strings.Contains(ws.Status, "Changed elsewhere") || d.Path != matches[0] {
+		t.Fatalf("conflict copies %v, path %q, status %q", matches, d.Path, ws.Status)
+	}
+	for i := 0; i < 2; i++ {
+		d.Buf.Type("!")
+		ws.Save(d)
+		ws.Settle()
+		if got := readFile(t, path); got != "changed behind our back" {
+			t.Fatalf("original overwritten on save %d: %q", i+2, got)
+		}
+	}
+	if got := readFile(t, matches[0]); got != "new more !!base" {
+		t.Errorf("conflict file = %q", got)
 	}
 }
 

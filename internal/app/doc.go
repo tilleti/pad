@@ -52,6 +52,7 @@ type Doc struct {
 	inflight    bool // a background write for this doc is running
 	urgent      bool // write as soon as possible (tab switch, focus loss, Ctrl+S)
 	explicit    bool // the user asked (Ctrl+S): report the result, allow re-save
+	halted      bool // conflict copy could not be moved to a new scratch: autosave stopped
 	missing     bool // our file was deleted behind our back
 	hasRecovery bool // a recovery copy exists for this file doc
 }

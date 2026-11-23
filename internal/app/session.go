@@ -106,12 +106,12 @@ func (ws *Workspace) sessionPending() bool {
 }
 
 // sessionDeadline is when the pending session write is due.
-func (ws *Workspace) sessionDeadline() (time.Time, bool) {
+func (ws *Workspace) sessionDeadline(now time.Time) (time.Time, bool) {
 	if !ws.sessionPending() {
 		return time.Time{}, false
 	}
 	if ws.sess.structDue {
-		return ws.clock.Now(), true
+		return now, true
 	}
 	return ws.sess.due, true
 }
