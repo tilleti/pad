@@ -57,6 +57,14 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 3. Save As refuses (writes nothing) if the destination already exists, rather than leaving a conflict copy in the user's folder.
 4. Conflict copies in the pool are listed alongside scratches, flagged as conflicts.
 
+## Editor behavior chosen in Phase 1 PR "editor view" (2026-11-22, not yet confirmed)
+
+1. Ctrl+Left/Right move by word where the terminal sends them; Alt+b / Alt+f (what macOS terminals send for Alt+Left/Right) also move by word. Alt+Up/Down are left free for later.
+2. Home is "smart" (first non-space, then column 1); Ctrl+Home / Ctrl+End go to the start / end of the document.
+3. PgUp/PgDn move the cursor by one screen minus one line.
+4. The status bar shows the 1-based display column, and a "•" only when there are unsaved changes.
+5. Pasted text is inserted as typed text: line breaks normalized, tabs kept, one undo step.
+
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).

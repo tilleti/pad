@@ -1,0 +1,137 @@
+// Package term is the only package that imports tcell. It implements
+// api.Screen on a real terminal (New) or tcell's in-memory one (NewMock) and
+// normalizes tcell's events into PAD's own (see api.KeyEvent).
+package term
+
+import (
+	"sync"
+
+	"github.com/gdamore/tcell/v3"
+	"github.com/gdamore/tcell/v3/vt"
+
+	"github.com/tilleti/pad/internal/term/api"
+)
+
+// screen adapts a tcell.Screen to api.Screen.
+type screen struct {
+	s      tcell.Screen
+	events chan api.Event
+	done   chan struct{}
+	once   sync.Once
+}
+
+// New opens the real terminal with bracketed paste enabled.
+func New() (api.Screen, error) {
+	ts, err := tcell.NewScreen()
+	if err != nil {
+		return nil, err
+	}
+	return wrap(ts)
+}
+
+func wrap(ts tcell.Screen) (*screen, error) {
+	if err := ts.Init(); err != nil {
+		return nil, err
+	}
+	ts.EnablePaste()
+	sc := &screen{s: ts, events: make(chan api.Event, 256), done: make(chan struct{})}
+	go sc.pump()
+	return sc, nil
+}
+
+// pump converts tcell events until tcell closes its queue (after Fini).
+func (sc *screen) pump() {
+	defer close(sc.events)
+	var c converter
+	for tev := range sc.s.EventQ() {
+		ev := c.convert(tev)
+		if ev == nil {
+			continue
+		}
+		select {
+		case sc.events <- ev:
+		case <-sc.done:
+			return
+		}
+	}
+}
+
+func (sc *screen) Size() (int, int) { return sc.s.Size() }
+
+func (sc *screen) SetCell(x, y int, s string, st api.Style) {
+	sc.s.PutStrStyled(x, y, s, toTcell(st))
+}
+
+func (sc *screen) ShowCursor(x, y int)      { sc.s.ShowCursor(x, y) }
+func (sc *screen) HideCursor()              { sc.s.HideCursor() }
+func (sc *screen) Clear()                   { sc.s.Clear() }
+func (sc *screen) Show()                    { sc.s.Show() }
+func (sc *screen) Events() <-chan api.Event { return sc.events }
+
+func (sc *screen) Fini() {
+	sc.once.Do(func() {
+		close(sc.done)
+		sc.s.Fini()
+	})
+}
+
+func toTcell(st api.Style) tcell.Style {
+	switch st {
+	case api.StyleReverse:
+		return tcell.StyleDefault.Reverse(true)
+	case api.StyleDim:
+		return tcell.StyleDefault.Dim(true)
+	}
+	return tcell.StyleDefault
+}
+
+// Mock is a screen on tcell's in-memory terminal, for tests of this package
+// that need to exercise the real tcell input parser. UI tests use api.Fake.
+type Mock struct {
+	*screen
+	term vt.MockTerm
+}
+
+// NewMock returns a Mock of the given size.
+func NewMock(w, h int) (*Mock, error) {
+	mt := vt.NewMockTerm(vt.MockOptSize{X: vt.Col(w), Y: vt.Row(h)})
+	ts, err := tcell.NewTerminfoScreenFromTty(mt)
+	if err != nil {
+		return nil, err
+	}
+	sc, err := wrap(ts)
+	if err != nil {
+		return nil, err
+	}
+	return &Mock{screen: sc, term: mt}, nil
+}
+
+// SendRaw feeds raw bytes to the terminal input, exactly as a terminal
+// would: "\x01" is legacy Ctrl+A, "\x1b[97;5u" is kitty-protocol Ctrl+A.
+func (m *Mock) SendRaw(b []byte) { m.term.SendRaw(b) }
+
+// Lines reads the screen back as text, one string per row, trailing blanks
+// trimmed.
+func (m *Mock) Lines() []string {
+	w, h := m.s.Size()
+	out := make([]string, h)
+	for y := 0; y < h; y++ {
+		line := ""
+		for x := 0; x < w; {
+			str, _, width := m.s.Get(x, y)
+			if str == "" {
+				str = " "
+			}
+			line += str
+			if width < 1 {
+				width = 1
+			}
+			x += width
+		}
+		for len(line) > 0 && line[len(line)-1] == ' ' {
+			line = line[:len(line)-1]
+		}
+		out[y] = line
+	}
+	return out
+}
