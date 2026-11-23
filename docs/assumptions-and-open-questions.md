@@ -65,6 +65,13 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 4. The status bar shows the 1-based display column, and a "•" only when there are unsaved changes.
 5. Pasted text is inserted as typed text: line breaks normalized, tabs kept, one undo step.
 
+## Clipboard behavior chosen in Phase 1 PR "clipboard backend" (2026-11-22, not yet confirmed)
+
+1. Over SSH, native tools are skipped (they would reach the remote machine's clipboard); PAD uses OSC 52 for copy and its internal copy for paste. Paste from your local terminal (Cmd+V) still works.
+2. When a native tool works, PAD does not also send OSC 52.
+3. If reading the system clipboard fails, paste falls back to the last text copied inside PAD.
+4. OSC 52 read (asking the terminal for its clipboard) is not used yet.
+
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).
