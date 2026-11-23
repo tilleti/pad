@@ -1,6 +1,11 @@
 package ui
 
-import "github.com/tilleti/pad/internal/term/api"
+import (
+	"strconv"
+	"strings"
+
+	"github.com/tilleti/pad/internal/term/api"
+)
 
 // Chord is a key as the keymap sees it: the canonical form from
 // api.KeyEvent, minus Text for non-rune keys.
@@ -17,7 +22,7 @@ type Binding struct {
 }
 
 // DefaultKeymap is the key table (D-22, D-32, docs/keybindings.md). It is
-// data, not code: the palette PR will show these next to command titles, and
+// data, not code: the palette shows these next to command titles, and
 // user remapping can later replace the slice. Keys that legacy terminals
 // cannot send are deliberately absent; those actions are palette-only.
 var DefaultKeymap = buildKeymap()
@@ -58,6 +63,11 @@ func buildKeymap() []Binding {
 	add(api.KeyRune, "z", ctrl, "edit.undo")
 	add(api.KeyRune, "y", ctrl, "edit.redo")
 	add(api.KeyRune, "q", ctrl, "app.quit")
+	add(api.KeyRune, "c", ctrl, "edit.copy")
+	add(api.KeyRune, "x", ctrl, "edit.cut")
+	add(api.KeyRune, "v", ctrl, "edit.paste")
+	add(api.KeyRune, "p", ctrl, "palette.go")
+	add(api.KeyF1, "", 0, "palette.commands")
 
 	add(api.KeyRune, "n", ctrl, "tab.new")
 	add(api.KeyRune, "w", ctrl, "tab.close")
@@ -83,6 +93,47 @@ var keyIndex = func() map[Chord]string {
 	}
 	return m
 }()
+
+// KeyHint formats a command's first binding for display, e.g. "Ctrl+N" or
+// "Alt+1". It returns "" for palette-only commands.
+func KeyHint(command string) string {
+	for _, b := range DefaultKeymap {
+		if b.Command == command {
+			return chordString(b.Chord)
+		}
+	}
+	return ""
+}
+
+var keyNames = map[api.Key]string{
+	api.KeyEnter: "Enter", api.KeyBackspace: "Backspace", api.KeyTab: "Tab",
+	api.KeyEsc: "Esc", api.KeyDelete: "Delete", api.KeyInsert: "Insert",
+	api.KeyUp: "Up", api.KeyDown: "Down", api.KeyLeft: "Left", api.KeyRight: "Right",
+	api.KeyHome: "Home", api.KeyEnd: "End", api.KeyPgUp: "PgUp", api.KeyPgDn: "PgDn",
+}
+
+func chordString(c Chord) string {
+	s := ""
+	if c.Mods&api.ModCtrl != 0 {
+		s += "Ctrl+"
+	}
+	if c.Mods&api.ModAlt != 0 {
+		s += "Alt+"
+	}
+	if c.Mods&api.ModMeta != 0 {
+		s += "Meta+"
+	}
+	if c.Mods&api.ModShift != 0 {
+		s += "Shift+"
+	}
+	switch {
+	case c.Key == api.KeyRune:
+		return s + strings.ToUpper(c.Text)
+	case c.Key >= api.KeyF1 && c.Key <= api.KeyF12:
+		return s + "F" + strconv.Itoa(int(c.Key-api.KeyF1)+1)
+	}
+	return s + keyNames[c.Key]
+}
 
 // chordOf converts an event to its keymap chord.
 func chordOf(ev api.KeyEvent) Chord {

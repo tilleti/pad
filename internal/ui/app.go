@@ -3,12 +3,14 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/clipperhouse/displaywidth"
 
 	"github.com/tilleti/pad/internal/app"
 	"github.com/tilleti/pad/internal/term/api"
+	"github.com/tilleti/pad/internal/ui/palette"
 )
 
 // App is the tabbed editor: a tab bar on top, the active document's Editor
@@ -19,14 +21,19 @@ type App struct {
 
 	editors map[*app.Doc]*Editor
 	prompt  *prompt
+	pal     *palette.Palette // non-nil while the palette is open
+	clip    Clipboard
 	cwd     string // folder Save As and Open start from
 }
 
 // NewApp returns an App over ws.
 func NewApp(ws *app.Workspace) *App {
 	cwd, _ := os.Getwd()
-	return &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd}
+	return &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd, clip: newInternalClipboard()}
 }
+
+// SetClipboard replaces the clipboard (the entry point injects the real one).
+func (a *App) SetClipboard(c Clipboard) { a.clip = c }
 
 // editor returns the Editor for d, creating it on first use.
 func (a *App) editor(d *app.Doc) *Editor {
@@ -48,7 +55,9 @@ func (a *App) HandleEvent(ev api.Event) Action {
 	switch ev := ev.(type) {
 	case api.KeyEvent:
 		a.WS.Status = ""
-		if a.prompt != nil {
+		if a.pal != nil {
+			act = a.paletteKey(ev)
+		} else if a.prompt != nil {
 			if a.prompt.handleKey(ev) {
 				a.prompt = nil
 			}
@@ -57,7 +66,9 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			act = e.HandleKey(ev)
 		}
 	case api.PasteEvent:
-		if a.prompt != nil {
+		if a.pal != nil {
+			a.pal.HandlePaste(ev.Text)
+		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
 		} else {
 			a.active().HandlePaste(ev.Text)
@@ -123,7 +134,9 @@ func (a *App) Draw(s api.Screen) {
 	e.Notice = a.notice(d)
 	e.drawAt(s, 1, w, h-1)
 	a.syncViews()
-	if a.prompt != nil {
+	if a.pal != nil {
+		a.pal.Draw(s)
+	} else if a.prompt != nil {
 		x := a.prompt.draw(s, w, h-1)
 		s.ShowCursor(x, h-1)
 	}
@@ -188,6 +201,53 @@ func (a *App) drawTabs(s api.Screen, w int) {
 	}
 }
 
+// --- palette ---
+
+// listCommands is Commands, reached through a variable to break the
+// initialization cycle registry -> appCommands -> openPalette -> registry.
+var listCommands func() []Command
+
+func init() { listCommands = Commands }
+
+// openPalette shows the palette over the editor, starting with query ("" for
+// go-anywhere, ">" for commands).
+func (a *App) openPalette(query string) {
+	cmds := listCommands()
+	items := make([]palette.Item, len(cmds))
+	for i, c := range cmds {
+		items[i] = palette.Item{ID: c.ID, Title: c.Title, Hint: KeyHint(c.ID)}
+	}
+	p := palette.New(items)
+	docs := a.WS.Docs()
+	tabs := make([]palette.Item, len(docs))
+	for i, d := range docs {
+		n := strconv.Itoa(i + 1)
+		tabs[i] = palette.Item{ID: strconv.Itoa(i), Title: d.Title(), Hint: KeyHint("tab.goto-" + n)}
+	}
+	p.SetTabs(tabs)
+	p.Reset(query)
+	a.pal = p
+}
+
+// paletteKey feeds a key to the open palette and acts on its result. The
+// palette closes before a command runs, so a command may open another overlay.
+func (a *App) paletteKey(ev api.KeyEvent) Action {
+	r := a.pal.HandleKey(ev)
+	switch r.Kind {
+	case palette.Close:
+		a.pal = nil
+	case palette.Run:
+		a.pal = nil
+		if r.Command {
+			return a.RunCommand(r.ID)
+		}
+		if i, err := strconv.Atoi(r.ID); err == nil {
+			a.WS.Activate(i)
+		}
+	}
+	return ActionNone
+}
+
 // --- prompts ---
 
 func (a *App) promptOpen() {
@@ -235,6 +295,8 @@ func appCommands() []Command {
 		}
 	}
 	cmds := []Command{
+		{"palette.go", "Palette: Go to Anywhere", on(func(a *App) { a.openPalette("") })},
+		{"palette.commands", "Palette: Show All Commands", on(func(a *App) { a.openPalette(">") })},
 		{"tab.new", "Tab: New Scratch", on(func(a *App) { a.WS.NewScratch() })},
 		{"tab.close", "Tab: Close", on(func(a *App) { a.WS.CloseTab(a.WS.ActiveDoc()) })},
 		{"tab.next", "Tab: Next", on(func(a *App) { a.WS.Next() })},
@@ -246,7 +308,7 @@ func appCommands() []Command {
 	for n := 1; n <= 9; n++ {
 		i := n - 1
 		cmds = append(cmds, Command{
-			"tab.goto-" + string(rune('0'+n)), "Tab: Go to " + string(rune('0'+n)),
+			"tab.goto-" + string(rune('0'+n)), "Tab: Go to Tab " + string(rune('0'+n)),
 			on(func(a *App) { a.WS.Activate(i) }),
 		})
 	}

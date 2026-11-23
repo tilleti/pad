@@ -39,7 +39,8 @@ type Editor struct {
 	viewW   int // text area size as of the last Draw
 	viewH   int
 	quit    bool
-	app     *App // the tabbed app this editor belongs to; nil when standalone
+	app     *App      // the tabbed app this editor belongs to; nil when standalone
+	clip    Clipboard // used only when app is nil
 }
 
 // NewEditor returns an Editor over buf.

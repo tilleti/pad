@@ -84,6 +84,16 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 8. `pad <file> ...` opens each file in a tab after the restored session (or after a blank scratch in a second instance) and activates the last one.
 9. Palette-only commands (Next/Previous tab, Save As) have no key yet and are reachable only through `App.RunCommand` until the palette PR.
 
+## Wiring: palette and clipboard (2026-11-23, not yet confirmed)
+
+1. Copy and Cut with no selection act on the current line including its line break (on the last line, without one). An empty line copies nothing. Cut is one undo step; on a read-only tab Cut only copies.
+2. Paste (Ctrl+V) reads the clipboard and inserts it exactly like a terminal paste event: one undo step, line breaks normalized. A failed read shows "Cannot paste: ..." in the status bar.
+3. Ctrl+P (go anywhere) and F1 (commands) are ordinary commands, "Palette: Go to Anywhere" and "Palette: Show All Commands", so they are in the registry and the palette lists them too.
+4. Command titles keep a category prefix ("Tab: Go to Tab 3", "File: Save As…", "Select: Line") so typing a word finds the whole group. The key hint shown is the first binding in the keymap (Ctrl+Left, not Alt+B).
+5. The palette closes before its command runs. While it is open it gets every key and paste; Ctrl+P inside it does nothing (Esc closes).
+6. Tab entries in go-anywhere show Alt+1..9 as their hint.
+7. OSC 52 is passed to the clipboard through an optional `SetClipboard(string)` method on the real terminal screen, found by interface check in `cmd/pad`. Tests and the default `ui.NewApp` use a PAD-internal clipboard that never touches the system.
+
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).

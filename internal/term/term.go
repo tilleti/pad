@@ -63,10 +63,16 @@ func (sc *screen) SetCell(x, y int, s string, st api.Style) {
 	sc.s.PutStrStyled(x, y, s, toTcell(st))
 }
 
-func (sc *screen) ShowCursor(x, y int)      { sc.s.ShowCursor(x, y) }
-func (sc *screen) HideCursor()              { sc.s.HideCursor() }
-func (sc *screen) Clear()                   { sc.s.Clear() }
-func (sc *screen) Show()                    { sc.s.Show() }
+func (sc *screen) ShowCursor(x, y int) { sc.s.ShowCursor(x, y) }
+func (sc *screen) HideCursor()         { sc.s.HideCursor() }
+func (sc *screen) Clear()              { sc.s.Clear() }
+func (sc *screen) Show()               { sc.s.Show() }
+
+// SetClipboard asks the terminal to put text on its clipboard (OSC 52).
+// Terminals may ignore it. ui and cmd/pad reach it through an optional
+// interface check, so api.Screen stays small.
+func (sc *screen) SetClipboard(text string) { sc.s.SetClipboard([]byte(text)) }
+
 func (sc *screen) Events() <-chan api.Event { return sc.events }
 
 func (sc *screen) Fini() {
