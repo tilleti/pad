@@ -16,13 +16,15 @@ Workflow: each work item is a small PR into `phase-1`, merged by the agent once 
 | 4 | `internal/pool`: IDs, scratches, Save, Set language, trash, Promote | Merged (#5) |
 | 5 | `internal/buffer`: lines, graphemes, selection, undo, fuzz test | Merged (#4) |
 | 6 | `internal/term` + `internal/ui`: editor view, key normalization, command registry | Merged (#6) |
-| 7-8 | Autosave, session restore, tabs, open, Save, Save As, recovery copies | In progress |
-| 9 | Command palette (widget in progress; wiring after 7-8) | In progress |
-| 10 | Clipboard backend merged (#7); Ctrl+C/X/V wiring after 7-8 | Half done |
-| 11 | Crash test in CI | Pending (may come with 7-8) |
-| 12 | Docs | Ongoing |
+| 7-8 | Autosave, session restore, tabs, open, Save, Save As, recovery copies | Merged (#9) |
+| 9 | Command palette: widget (#8) and wiring (#10) | Merged |
+| 10 | Clipboard: backend (#7) and Ctrl+C/X/V (#10) | Merged |
+| 11 | Crash test in CI (kill mid-typing 50x, relaunch, text and tabs back) | Merged (#9) |
+| 12 | Docs: README "Try it", STATUS | Done |
 
-Try it: `go run ./cmd/pad [file]` (Ctrl+Q quits). Until 7-8 lands, nothing is saved.
+**Phase 1 is feature-complete (2026-11-23).** All acceptance criteria 1-6 are covered by tests in CI on Windows, macOS and Ubuntu. Criterion 7 (a week of owner dogfooding) remains. Try it: see README "Try it".
+
+Bugs found and fixed in review: autosave after a conflict would have overwritten the external version (invariant 3); macOS `/var` symlink broke session restore on first run; autosave timers never fired with a real clock; Windows needed POSIX-semantics rename and lock-region tweaks.
 
 Behavior choices made during implementation and awaiting owner confirmation are listed in `docs/assumptions-and-open-questions.md` (buffer, pool, editor, clipboard sections).
 
@@ -37,9 +39,9 @@ Behavior choices made during implementation and awaiting owner confirmation are 
 
 ## Next steps
 
-1. Agent: finish Phase 1 items 7-11 (above).
-2. Owner: try `go run ./cmd/pad` once autosave lands; confirm or change the implementation choices in `docs/assumptions-and-open-questions.md`.
-3. Owner: about a week of dogfooding on the Mac (Phase 1 acceptance criterion 7); then merge `phase-1` into `main`.
+1. Owner: dogfood PAD for about a week on the Mac (criterion 7), in Ghostty, VS Code and Terminal.app. Note anything odd.
+2. Owner: confirm or change the implementation choices in `docs/assumptions-and-open-questions.md` (buffer, pool, editor, clipboard, app, wiring sections).
+3. Agent: fix what dogfooding finds; then merge `phase-1` into `main` and write the Phase 2 spec.
 
 ## Open questions still pending
 
