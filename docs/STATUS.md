@@ -8,7 +8,7 @@ Phase 0 (cross-OS spikes). All three spike tools exist. Spike 2 is complete (mac
 
 | Spike | Tool | Write-up | Remaining |
 |---|---|---|---|
-| 1 Key input | `spikes/keyinput` (free-form, and `-guided` checklist that writes a results table) | `docs/spikes/key-input.md` (rex, Terminal.app) | Owner: guided run in iTerm2, VS Code terminal, Terminal.app retest |
+| 1 Key input | `spikes/keyinput` (free-form, and `-guided` checklist that writes a results table) | `docs/spikes/key-input.md` (rex, Terminal.app) | Ghostty guided run done. Owner: guided run in VS Code terminal and Terminal.app (D-31 supported set); retest Shift+Home/End, F1, F11 |
 | 2 Atomic save | `spikes/atomicsave` + `.github/workflows/spikes.yml` | `docs/spikes/atomic-save.md` (macOS, iCloud, Windows/Ubuntu/macOS CI, Windows POSIX rename) | Second-device iCloud test (owner, optional) |
 | 3 Clipboard | `spikes/clipboard` | `docs/spikes/clipboard.md` (tcell research, macOS native; Terminal.app and Claude desktop panel ignore OSC 52) | VS Code terminal: full OSC 52 read/write to 1 MB. iTerm2/tmux/SSH only if they will be supported |
 
@@ -37,7 +37,7 @@ SSH has no key loaded in Claude Code's shell. Push over HTTPS with gh's credenti
 
 ## Open questions still pending
 
-Supported terminals and Windows versions; mouse support; themes; the optional `pad` CLI; first LSP languages; self-update and telemetry; per-pool settings; release channels.
+Windows and Linux terminals and Windows versions (macOS: D-31); mouse support; themes; the optional `pad` CLI; first LSP languages; self-update and telemetry; per-pool settings; release channels.
 
 ## Environment notes
 

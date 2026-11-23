@@ -27,6 +27,7 @@ The source of truth. Every entry here was explicitly discussed and agreed on 202
 | D-29 | PAD is open source under the MIT license (2026-11-22) | `LICENSE` is in the repo. Release channels are still an open question |
 | D-30 | Go module path is `github.com/tilleti/pad` (2026-11-22) | Matches the GitHub remote |
 | D-28 | Build order: Phase 0 spikes, then phases 1 to 5 | See `roadmap.md` |
+| D-31 | Supported macOS terminals: Ghostty, the VS Code integrated terminal, and Terminal.app (2026-11-22) | Every core action must work in all three; Terminal.app (legacy keyboard protocol, no OSC 52) sets the floor. Windows and Linux terminals still open |
 
 ## Storage and safety
 

@@ -39,7 +39,7 @@ These came from the first AI-generated doc set. Treat them as ideas to confirm, 
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).
-2. **Which terminals and Windows versions to support.** tcell v3 needs Windows 10 build 1703 or newer.
+2. **Which Windows and Linux terminals and Windows versions to support.** macOS is decided (D-31). tcell v3 needs Windows 10 build 1703 or newer; POSIX-semantics rename needs 1607+ (spike 2).
 3. **Mouse support:** confirm scope.
 4. **Theme and colors:** how many themes, light and dark.
 5. **Optional `pad` CLI** (`pad new`, `pad ls`, `pad search`) over the same pool: include in Phase 0 or 1?
