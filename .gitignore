@@ -35,3 +35,18 @@ go.work.sum
 
 # Phase 0 spike logs
 keyinput-*.log
+keyinput-*.md
+
+# Clipboard spike output
+clipboard-*.log
+clipboard-*.md
+
+# Binaries built at the repo root with go build
+/keyinput
+/clipboard
+/crashloop
+/winlock
+/fsyncbench
+/watchtest
+/pad
+/bin/

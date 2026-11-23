@@ -6,12 +6,15 @@
 // (keyinput-<timestamp>.log in the current directory) for pasting into
 // docs/spikes/key-input.md.
 //
+// Guided mode: go run ./spikes/keyinput -guided  (see guided.go)
+//
 // Run:  go mod tidy && go run ./spikes/keyinput
 // Note: written against tcell v3.6.0 (Screen.EventQ, EventKey.Str/Pressed/Repeat).
 // If the compiler complains, paste the error back.
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"time"
@@ -31,6 +34,8 @@ var checklist = []string{
 }
 
 func main() {
+	guided := flag.Bool("guided", false, "walk through a fixed key checklist and write a markdown results table")
+	flag.Parse()
 	screen, err := tcell.NewScreen()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "NewScreen:", err)
@@ -39,6 +44,14 @@ func main() {
 	if err := screen.Init(); err != nil {
 		fmt.Fprintln(os.Stderr, "Init:", err)
 		os.Exit(1)
+	}
+	if *guided {
+		path := runGuidedMode(screen)
+		screen.Fini()
+		if path != "" {
+			fmt.Println("Results written to", path)
+		}
+		return
 	}
 	defer screen.Fini()
 
@@ -120,4 +133,26 @@ func main() {
 		}
 		draw()
 	}
+}
+
+// runGuidedMode runs the checklist on a live screen and writes the markdown
+// report to the current directory. It returns the file path ("" on failure).
+func runGuidedMode(screen tcell.Screen) string {
+	prog := os.Getenv("TERM_PROGRAM")
+	cfg := defaultGuidedConfig()
+	cfg.Header = "PAD key-input guided mode. Terminal: " + prog + " TERM=" + os.Getenv("TERM")
+	results := runGuided(screen, cfg)
+	name := prog
+	if name == "" {
+		name = "unknown"
+	}
+	path := fmt.Sprintf("keyinput-guided-%s-%s.md", name, time.Now().Format("20060102-150405"))
+	f, err := os.Create(path)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "report file:", err)
+		return ""
+	}
+	defer f.Close()
+	writeReport(f, os.Getenv("TERM"), prog, screen.KeyboardProtocol(), results)
+	return path
 }
