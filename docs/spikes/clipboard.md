@@ -1,6 +1,8 @@
 # Spike 3: clipboard
 
-Tool: `spikes/clipboard` (see its README for the manual checklist). Date: 2026-11-22. **Status: research and tool done; terminal tests pending (owner).**
+Tool: `spikes/clipboard` (see its README for the manual checklist). Date: 2026-11-22. **Status: research and tools done; Terminal.app and the Claude desktop terminal panel tested automatically; iTerm2, VS Code, tmux and SSH pending.**
+
+`spikes/clipboard/cmd/osc52probe` runs with no key presses: it writes 16 B to 1 MB via OSC 52, checks the result with `pbpaste`, then sends an OSC 52 read query and waits 2 s for a reply.
 
 ## What tcell v3.6.0 provides
 
@@ -23,15 +25,16 @@ The spike has a `native` package: `pbcopy`/`pbpaste` on macOS; `wl-copy`/`wl-pas
 | Windows native | Compiles; untested |
 | Linux native | Compiles; untested (a container has no clipboard) |
 
-## Terminal matrix (owner to fill in with `go run ./spikes/clipboard`)
+## Terminal matrix (`osc52probe`, or `go run ./spikes/clipboard` by hand)
 
 | Terminal | OSC 52 write | OSC 52 read | Max size written | Notes |
 |---|---|---|---|---|
-| Terminal.app | | | | |
-| iTerm2 | | | | Needs "Applications in terminal may access clipboard" |
+| Terminal.app (488.9) | **No** (clipboard unchanged, all sizes) | **No** (no reply) | n/a | Ignores OSC 52 entirely: PAD needs the native tool here |
+| Claude desktop terminal panel (`claude-desktop`) | **No** | **No** | n/a | Same as Terminal.app |
+| iTerm2 | not installed | | | Needs "Applications in terminal may access clipboard" |
 | VS Code terminal | | | | |
-| tmux (inside one of the above) | | | | `set -g set-clipboard on` |
-| Over SSH | | | | |
+| tmux (inside one of the above) | not installed | | | `set -g set-clipboard on` |
+| Over SSH | no host available | | | |
 | Windows Terminal, Linux | untested | | | |
 
 ## Preliminary recommendation
@@ -41,4 +44,4 @@ The spike has a `native` package: `pbcopy`/`pbpaste` on macOS; `wl-copy`/`wl-pas
 - **OSC 52 read:** best effort only.
 - **Neither works:** internal clipboard, with a one-time notice.
 
-To be confirmed once the terminal matrix is filled in.
+Terminal.app ignoring OSC 52 confirms that native tools must be the local default on macOS. Remaining cells refine the SSH story only.

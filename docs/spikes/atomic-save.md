@@ -1,6 +1,6 @@
 # Spike 2: atomic save and file watching
 
-Tool: `spikes/atomicsave` (see its README). Date: 2026-11-22. **Status: macOS done; Windows and Linux pending the CI run** (`.github/workflows/spikes.yml`).
+Tool: `spikes/atomicsave` (see its README). Date: 2026-11-22. **Status: done on macOS (local + iCloud) and on Windows, Ubuntu and macOS CI runners** ([run 45109076644](https://github.com/tilleti/pad/actions/runs/45109076644), Go 1.27.4). Only the second-device iCloud test remains.
 
 ## What was tested
 
@@ -21,7 +21,12 @@ Tool: `spikes/atomicsave` (see its README). Date: 2026-11-22. **Status: macOS do
 | macOS, local (APFS) | atomic | 1000 | 999 (+1 killed before first write) | **0** | 412 (cleaned up by the harness) |
 | macOS, local | naive in-place write (control) | 100 | 90 | **10** (empty files) | n/a |
 | macOS, iCloud Drive | atomic | 300 | 300 | **0** | 130 |
-| Linux, Windows | atomic | 1000 | pending CI | | |
+| Ubuntu CI (ext4) | atomic | 1000 | 1000 | **0** | 505 |
+| Ubuntu CI | naive (control) | 200 | 74 | **126** | n/a |
+| Windows CI (NTFS) | atomic | 1000 | 999 (+1 killed before first write) | **0** | 357 |
+| Windows CI | naive (control) | 200 | 183 | **16** | n/a |
+| macOS CI | atomic | 1000 | 999 (+1) | **0** | 396 |
+| macOS CI | naive (control) | 200 | 186 | **14** | n/a |
 
 The control proves the harness catches partial files. Leftover temp files are expected (the kill lands between create and rename), so **PAD must sweep stale `.<name>.tmp-*` files** in the pool on start.
 
@@ -30,7 +35,10 @@ The control proves the harness catches partial files. Leftover temp files are ex
 | OS | Result |
 |---|---|
 | macOS | Rename always succeeds immediately, whatever the hold time (open handles never block rename on Unix) |
-| Windows | Pending CI. Prediction from Go's source: Go's own `os.Open` omits `FILE_SHARE_DELETE`, so a holder blocks the rename until it closes. The retry covers short holds; long holds exceed the budget |
+| Ubuntu | Same as macOS: always succeeds, 0 retries |
+| Windows | **Any open handle blocks the rename, even one opened with `FILE_SHARE_DELETE`** (all three holder types behaved the same). With the 2 s budget: holds of 50 ms (4 retries, 80 ms), 200 ms (6, 320 ms) and 1 s (9, 1.3 s) succeeded; 3 s and indefinite holds failed with "Access is denied" |
+
+**Windows finding:** the prediction that `FILE_SHARE_DELETE` readers would not block us was wrong. Go's `os.Rename` uses `MoveFileEx`, which refuses to replace a file that anything has open. Windows 10 1607+ offers POSIX-style rename (`SetFileInformationByHandle` with `FILE_RENAME_FLAG_POSIX_SEMANTICS`), which replaces the name even while readers hold the old file. Worth a short follow-up test before Phase 1's `store`; until then the retry budget plus a fallback is the plan.
 
 ### Save cost (Q2), macOS, 50 runs
 
@@ -41,11 +49,13 @@ The control proves the harness catches partial files. Leftover temp files are ex
 | 1 MB | 10.0 / 10.1 | 1.0 |
 | 10 MB | 17.0 / 18.2 | 4.0 |
 
+CI runners, with fsync, median ms (30 runs): 1 KB: Ubuntu 0.7, Windows 1.0, macOS 1.3. 1 MB: 9.9, 2.0, 2.3. 10 MB: 90, 48, 9.5. Runner disks differ from a laptop's, so treat these as "small", not as benchmarks.
+
 Go's `Sync` on macOS uses `F_FULLFSYNC` (a true flush to the disk), hence the ~8 ms floor. With a 750 ms debounce this is negligible, as long as saves run off the UI goroutine.
 
-### Change detection (Q3), macOS, 50 ms polling
+### Change detection (Q3), 50 ms polling
 
-Same results locally and in iCloud Drive:
+Same results on macOS locally, in iCloud Drive, and on all three CI runners (fsnotify event names differ: truncate-then-write is WRITE on Linux/Windows but CHMOD on macOS; touch is WRITE on Windows):
 
 | External change | stat (mtime + size) | sha256 | fsnotify |
 |---|---|---|---|
@@ -67,13 +77,13 @@ fsnotify reports instantly but the event type varies by how the other program wr
 ## Recommendation for `internal/store` (Phase 1)
 
 1. Keep the spike's write path: temp file in the same folder, `Sync`, rename, parent-folder sync on macOS and Linux. All writes off the UI goroutine.
-2. Windows: retry the rename on sharing, access-denied and lock errors with backoff from 5 ms doubling to 250 ms, **2 s total budget** (to be confirmed by CI). When the budget runs out, keep the text in memory, write a conflict copy, and tell the user; never loop forever.
-3. PAD's own reads on Windows should open files with `FILE_SHARE_DELETE` so PAD never blocks other programs' saves (or its own).
+2. Windows: retry the rename on sharing, access-denied and lock errors with backoff from 5 ms doubling to 250 ms, **2 s total budget** (CI: covers holds up to about 1.5 s). When the budget runs out, keep the text in memory, keep retrying in the background on the next autosave tick, and tell the user if it persists; never block typing. Test POSIX-semantics rename (see the Windows finding) as a possible fix.
+3. PAD must never hold files open: read the whole file and close it at once, so PAD never blocks its own or other programs' saves (CI showed `FILE_SHARE_DELETE` alone does not prevent blocking).
 4. Conflict check: record mtime, size and sha256 at every read and write; before writing, compare mtime + size, and hash only on mismatch, so a plain touch is not a conflict.
 5. Detection: poll mtime + size on focus and before each save; add fsnotify as a prompt "re-check now" signal. fsnotify is used only by the spike today; adopting it in Phase 1 needs owner approval (`docs/tech.md`).
 6. On start, delete stale `.*.tmp-*` files older than a minute in the pool.
 
 ## Still to do
 
-- Windows and Linux numbers from CI (blocked: the push needs the `workflow` scope; see `docs/STATUS.md`).
+- Optional: test POSIX-semantics rename on Windows CI.
 - A second-device iCloud edit test (owner).
