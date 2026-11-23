@@ -50,6 +50,13 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 8. Left/Right with a selection collapses to the selection's edge.
 9. "Select line" includes the line break, except on the last line.
 
+## Pool behavior chosen in Phase 1 PR "internal/pool" (2026-11-22, not yet confirmed)
+
+1. Scratch extensions: one dot, then letters, digits, `_`, `-` or `+`, at most 16 characters (`.tar.gz` is rejected).
+2. Deleting a scratch moves it to `pool/trash/`; a name clash there becomes `<id>.dup2<ext>`, never an overwrite.
+3. Save As refuses (writes nothing) if the destination already exists, rather than leaving a conflict copy in the user's folder.
+4. Conflict copies in the pool are listed alongside scratches, flagged as conflicts.
+
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).
