@@ -72,6 +72,18 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 3. If reading the system clipboard fails, paste falls back to the last text copied inside PAD.
 4. OSC 52 read (asking the terminal for its clipboard) is not used yet.
 
+## App behavior chosen in Phase 1 PR "scratches and tabs" (2026-11-23, not yet confirmed)
+
+1. A new scratch tab is an unsaved-empty buffer: no pool file exists until the user types. An empty never-saved scratch leaves nothing behind when closed, and is left out of the session.
+2. Autosave runs 750 ms after the last edit and at most 5 s after the first unsaved edit; it also runs on tab switch, terminal focus loss, tab close and quit. Disk writes run off the UI goroutine.
+3. After a conflict (the scratch or file changed on disk), the tab never writes the original again. A scratch's text moves to a new scratch (the conflict copy is removed once the new file reads back equal; if that fails the copy is kept and autosave stops for the tab). A real file's tab retargets to the conflict copy beside it. The other version stays untouched as its own scratch or file.
+4. A scratch whose file was deleted elsewhere stops autosaving, shows "[deleted on disk]", and is written again by Ctrl+S, tab close or quit (pool.Restore), so no text is lost.
+5. Real files are not autosaved in Phase 1 (D-23 is Phase 3). A dirty real file gets a recovery copy in `<state>/recovery/<sha256(path)[:16]>.json`, holding the text and the stamp of the file it was based on. Recovery copies are restored only by the first instance at startup. Closing a dirty file tab keeps its copy, so the file comes back as a dirty tab next launch.
+6. Session writes happen at once when the tab set changes and 1 s after a cursor or scroll change. Scroll position is stored; tabs for scratches never written are not.
+7. Save As and Open prompts are one-line, edit at the end only (type, Backspace, Ctrl+U to clear, Tab completes, Enter, Esc). Save As to an existing path is refused. Opening a file that does not exist is an error, not a new file.
+8. `pad <file> ...` opens each file in a tab after the restored session (or after a blank scratch in a second instance) and activates the last one.
+9. Palette-only commands (Next/Previous tab, Save As) have no key yet and are reachable only through `App.RunCommand` until the palette PR.
+
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).

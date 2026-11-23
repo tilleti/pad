@@ -1,0 +1,688 @@
+package app
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/tilleti/pad/internal/buffer"
+	"github.com/tilleti/pad/internal/pool"
+	"github.com/tilleti/pad/internal/state"
+	"github.com/tilleti/pad/internal/store"
+)
+
+// Timing (D-37, D-41).
+const (
+	// AutosaveDelay is how long after the last edit a scratch is saved.
+	AutosaveDelay = 750 * time.Millisecond
+	// AutosaveMax caps the wait while the user keeps typing.
+	AutosaveMax = 5 * time.Second
+	// SessionDelay debounces session.json writes for cursor and scroll moves.
+	SessionDelay = time.Second
+)
+
+// StartOptions configures Start.
+type StartOptions struct {
+	Dirs  state.Dirs // pool and machine-local state folders
+	Files []string   // files named on the command line
+	Clock Clock      // nil means the wall clock
+}
+
+// task is a unit of background work. It runs on a worker goroutine and must
+// only use data captured beforehand; it returns the function that applies its
+// outcome, which the UI goroutine calls.
+type task func() (apply func())
+
+// Workspace is the set of open documents plus the machinery that keeps them
+// safe on disk. All methods must be called from one goroutine (the UI's).
+type Workspace struct {
+	pool     *pool.Pool
+	stateDir string
+	lock     *state.Lock
+	first    bool
+	clock    Clock
+
+	docs   []*Doc
+	active int
+
+	// Status is the message line shown to the user (autosave conflicts,
+	// restore notes, errors). The UI clears it when the user next acts.
+	Status string
+
+	results  chan func()
+	inflight int
+	sess     sessionState
+}
+
+// Start opens the pool, takes the instance lock and builds the workspace: the
+// first instance restores its session and recovery copies (D-24, D-40); later
+// instances start with one blank scratch and never write the session.
+func Start(opt StartOptions) (*Workspace, error) {
+	p, err := pool.Open(opt.Dirs.Pool)
+	if err != nil {
+		return nil, err
+	}
+	sd, err := state.EnsurePoolState(opt.Dirs.State, opt.Dirs.Pool)
+	if err != nil {
+		return nil, err
+	}
+	lock, first, err := state.AcquireFirst(sd)
+	if err != nil {
+		return nil, err
+	}
+	clock := opt.Clock
+	if clock == nil {
+		clock = RealClock{}
+	}
+	ws := &Workspace{
+		pool: p, stateDir: sd, lock: lock, first: first, clock: clock,
+		results: make(chan func(), 64),
+	}
+	if first {
+		ws.restoreSession()
+		ws.restoreRecovery()
+	} else {
+		ws.NewScratch()
+	}
+	var opened *Doc
+	for _, f := range opt.Files {
+		if d, err := ws.OpenFile(f); err != nil {
+			ws.setStatus("Cannot open %s: %v", f, err)
+		} else {
+			opened = d
+		}
+	}
+	if len(ws.docs) == 0 {
+		ws.NewScratch()
+	}
+	if opened != nil {
+		ws.active = ws.indexOf(opened)
+	}
+	return ws, nil
+}
+
+// First reports whether this is the first instance (it owns the session).
+func (ws *Workspace) First() bool { return ws.first }
+
+// Pool returns the scratch pool.
+func (ws *Workspace) Pool() *pool.Pool { return ws.pool }
+
+// StateDir returns the per-pool machine-local state folder.
+func (ws *Workspace) StateDir() string { return ws.stateDir }
+
+// Clock returns the workspace's time source.
+func (ws *Workspace) Clock() Clock { return ws.clock }
+
+// Docs returns the open documents in tab order. Do not modify the slice.
+func (ws *Workspace) Docs() []*Doc { return ws.docs }
+
+// Active returns the index of the active tab.
+func (ws *Workspace) Active() int { return ws.active }
+
+// ActiveDoc returns the active document.
+func (ws *Workspace) ActiveDoc() *Doc { return ws.docs[ws.active] }
+
+func (ws *Workspace) setStatus(format string, args ...any) {
+	ws.Status = fmt.Sprintf(format, args...)
+}
+
+func (ws *Workspace) indexOf(d *Doc) int {
+	for i, x := range ws.docs {
+		if x == d {
+			return i
+		}
+	}
+	return -1
+}
+
+func (ws *Workspace) docByPath(path string) *Doc {
+	for _, d := range ws.docs {
+		if d.Kind == File && d.Path == path {
+			return d
+		}
+	}
+	return nil
+}
+
+func (ws *Workspace) newDoc(buf *buffer.Buffer, kind Kind) *Doc {
+	v := buf.Version()
+	d := &Doc{Buf: buf, Kind: kind, seen: v, persisted: v}
+	if kind == Scratch {
+		d.Ext = ".txt"
+	}
+	return d
+}
+
+// loadScratch reads a pool scratch into a Doc (not yet added to the tabs).
+func (ws *Workspace) loadScratch(id string) (*Doc, error) {
+	s, err := ws.pool.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	data, st, err := store.Read(s.Path)
+	if err != nil {
+		return nil, err
+	}
+	buf, err := buffer.New(data)
+	if err != nil && !errors.Is(err, buffer.ErrInvalidUTF8) {
+		return nil, err
+	}
+	d := ws.newDoc(buf, Scratch)
+	d.ID, d.Ext, d.stamp = s.ID, s.Ext, st
+	return d, nil
+}
+
+// loadFile reads a real file into a Doc (not yet added to the tabs).
+func (ws *Workspace) loadFile(path string) (*Doc, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	data, st, err := store.Read(abs)
+	if err != nil {
+		return nil, err
+	}
+	buf, err := buffer.New(data)
+	if err != nil && !errors.Is(err, buffer.ErrInvalidUTF8) {
+		return nil, err
+	}
+	d := ws.newDoc(buf, File)
+	d.Path, d.stamp = abs, st
+	return d, nil
+}
+
+// --- tabs ---
+
+// NewScratch opens an empty scratch in a new tab. Nothing is written until the
+// user types something.
+func (ws *Workspace) NewScratch() *Doc {
+	buf, _ := buffer.New(nil)
+	d := ws.newDoc(buf, Scratch)
+	ws.add(d)
+	return d
+}
+
+func (ws *Workspace) add(d *Doc) {
+	if len(ws.docs) > 0 {
+		ws.docs[ws.active].urgent = true // tab switch: save the one we leave
+	}
+	ws.docs = append(ws.docs, d)
+	ws.active = len(ws.docs) - 1
+}
+
+// OpenFile opens a real file in a tab, or switches to its tab if it is
+// already open. Invalid UTF-8 opens read-only.
+func (ws *Workspace) OpenFile(path string) (*Doc, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if d := ws.docByPath(abs); d != nil {
+		ws.Activate(ws.indexOf(d))
+		return d, nil
+	}
+	fi, err := os.Stat(abs)
+	if err != nil {
+		return nil, err
+	}
+	if fi.IsDir() {
+		return nil, errors.New("is a folder")
+	}
+	d, err := ws.loadFile(abs)
+	if err != nil {
+		return nil, err
+	}
+	ws.add(d)
+	return d, nil
+}
+
+// Activate switches to tab i (ignored if out of range). The tab left behind
+// is saved straight away (D-37).
+func (ws *Workspace) Activate(i int) {
+	if i < 0 || i >= len(ws.docs) || i == ws.active {
+		return
+	}
+	ws.docs[ws.active].urgent = true
+	ws.active = i
+}
+
+// Next and Prev cycle through the tabs.
+func (ws *Workspace) Next() { ws.Activate((ws.active + 1) % len(ws.docs)) }
+
+// Prev activates the previous tab, wrapping around.
+func (ws *Workspace) Prev() { ws.Activate((ws.active + len(ws.docs) - 1) % len(ws.docs)) }
+
+// FocusLost asks for every document to be saved straight away (D-37).
+func (ws *Workspace) FocusLost() {
+	for _, d := range ws.docs {
+		d.urgent = true
+	}
+}
+
+// CloseTab closes d after a final save. A scratch closes without asking
+// (D-42); an empty never-written one just disappears; a dirty real file keeps
+// its recovery copy. Closing the last tab opens a fresh scratch.
+func (ws *Workspace) CloseTab(d *Doc) {
+	i := ws.indexOf(d)
+	if i < 0 {
+		return
+	}
+	ws.waitDoc(d)
+	ws.finalSave(d)
+	ws.docs = append(ws.docs[:i], ws.docs[i+1:]...)
+	switch {
+	case len(ws.docs) == 0:
+		ws.active = 0
+		ws.NewScratch()
+	case i < ws.active:
+		ws.active--
+	case ws.active >= len(ws.docs):
+		ws.active = len(ws.docs) - 1
+	}
+}
+
+// --- saving ---
+
+// Save is the explicit save (Ctrl+S): a scratch is written at once, a real
+// file goes through the conflict check. The result arrives asynchronously and
+// is reported in Status.
+func (ws *Workspace) Save(d *Doc) {
+	switch {
+	case d.ReadOnly():
+		ws.setStatus("Read-only: nothing to save")
+		return
+	case d.isEmptyNew():
+		ws.setStatus("Nothing to save yet")
+		return
+	case d.Kind == File && !d.Buf.Dirty() && !d.missing:
+		ws.setStatus("No changes to save")
+		return
+	}
+	d.explicit = true
+	ws.Tick()
+}
+
+// SaveAs writes d to dest and makes dest the document's file (D-21). A scratch
+// is promoted: dest is written and verified before the pool copy is removed,
+// and the tab keeps its buffer, so undo still works. An existing dest is never
+// overwritten.
+func (ws *Workspace) SaveAs(d *Doc, dest string) error {
+	abs, err := filepath.Abs(dest)
+	if err != nil {
+		return err
+	}
+	if fi, err := os.Stat(abs); err == nil {
+		if fi.IsDir() {
+			return errors.New("that is a folder")
+		}
+		return errors.New("file already exists")
+	}
+	if o := ws.docByPath(abs); o != nil && o != d {
+		return errors.New("already open in another tab")
+	}
+	ws.waitDoc(d)
+	data := d.Buf.Bytes()
+	var st store.Stamp
+	switch d.Kind {
+	case Scratch:
+		st, err = ws.pool.Promote(d.ID, abs, data)
+		if errors.Is(err, pool.ErrDestExists) {
+			return errors.New("file already exists")
+		}
+		if err != nil {
+			return err
+		}
+		d.Kind, d.ID, d.Ext = File, "", ""
+	case File:
+		var res store.Result
+		res, err = store.SafeWrite(abs, data, 0o644, store.Stamp{})
+		if err != nil {
+			return err
+		}
+		if res.Conflict {
+			return fmt.Errorf("file appeared meanwhile; your text is in %s", filepath.Base(res.ConflictPath))
+		}
+		st = res.Stamp
+		removeRecovery(ws.stateDir, d.Path)
+	}
+	d.Path, d.stamp = abs, st
+	d.missing = false
+	d.Buf.MarkSaved()
+	d.seen = d.Buf.Version()
+	d.persisted = d.seen
+	d.hasRecovery = false
+	removeRecovery(ws.stateDir, abs) // a stale copy for a file we just wrote
+	ws.setStatus("Saved as %s", abs)
+	return nil
+}
+
+// finalSave writes whatever d still needs, synchronously, for tab close and
+// quit. A scratch whose file vanished is written again so no text is lost.
+func (ws *Workspace) finalSave(d *Doc) {
+	if d.Kind == Scratch && d.missing && !d.isEmpty() {
+		d.explicit = true
+	}
+	if ws.pending(d) {
+		ws.runSync(ws.taskFor(d))
+	}
+}
+
+// --- scheduling ---
+
+// Observe notes which buffers changed since the last call, starting their
+// autosave debounce, and notes session changes. Call it after every event.
+func (ws *Workspace) Observe() {
+	now := ws.clock.Now()
+	for _, d := range ws.docs {
+		if v := d.Buf.Version(); v != d.seen {
+			d.seen = v
+			d.lastEdit = now
+			if d.firstEdit.IsZero() {
+				d.firstEdit = now
+			}
+		}
+	}
+	ws.observeSession(now)
+}
+
+// pending reports whether d has anything that should be written.
+func (ws *Workspace) pending(d *Doc) bool {
+	if d.Buf.ReadOnly() {
+		return false
+	}
+	v := d.Buf.Version()
+	switch d.Kind {
+	case Scratch:
+		if d.explicit {
+			return true
+		}
+		if d.missing || d.halted || d.isEmptyNew() {
+			return false
+		}
+		return v != d.persisted
+	default:
+		if d.explicit {
+			return true
+		}
+		if d.Buf.Dirty() {
+			return v != d.persisted
+		}
+		return d.hasRecovery // clean again: drop the recovery copy
+	}
+}
+
+// deadline is when d's next background write is due.
+func (ws *Workspace) deadline(d *Doc, now time.Time) (time.Time, bool) {
+	if d.inflight || !ws.pending(d) {
+		return time.Time{}, false
+	}
+	if d.urgent || d.explicit || d.lastEdit.IsZero() {
+		return now, true
+	}
+	t := d.lastEdit.Add(AutosaveDelay)
+	if !d.firstEdit.IsZero() {
+		if c := d.firstEdit.Add(AutosaveMax); c.Before(t) {
+			t = c
+		}
+	}
+	return t, true
+}
+
+// NextDeadline is when Tick next has work to start; ok is false if nothing is
+// scheduled. The event loop sleeps until then (or until an event or result).
+func (ws *Workspace) NextDeadline() (t time.Time, ok bool) {
+	now := ws.clock.Now()
+	for _, d := range ws.docs {
+		if dl, has := ws.deadline(d, now); has && (!ok || dl.Before(t)) {
+			t, ok = dl, true
+		}
+	}
+	if dl, has := ws.sessionDeadline(now); has && (!ok || dl.Before(t)) {
+		t, ok = dl, true
+	}
+	return t, ok
+}
+
+// Tick starts every background write that is due. It never blocks on disk.
+func (ws *Workspace) Tick() {
+	ws.Observe()
+	now := ws.clock.Now()
+	for _, d := range ws.docs {
+		if dl, ok := ws.deadline(d, now); ok && !dl.After(now) {
+			ws.launch(&d.inflight, ws.taskFor(d))
+		}
+	}
+	if dl, ok := ws.sessionDeadline(now); ok && !dl.After(now) {
+		ws.launch(&ws.sess.inflight, ws.sessionTask())
+	}
+}
+
+// Results delivers the outcomes of background writes: the event loop receives
+// a func and calls it on its own goroutine.
+func (ws *Workspace) Results() <-chan func() { return ws.results }
+
+// launch runs t on a new goroutine. busy is set until its outcome is applied.
+func (ws *Workspace) launch(busy *bool, t task) {
+	*busy = true
+	ws.inflight++
+	go func() {
+		apply := t()
+		ws.results <- func() {
+			*busy = false
+			ws.inflight--
+			apply()
+		}
+	}()
+}
+
+// runSync runs t on this goroutine and applies its outcome (quit, tab close).
+func (ws *Workspace) runSync(t task) { t()() }
+
+// Drain waits for every running background write and applies its outcome.
+func (ws *Workspace) Drain() {
+	for ws.inflight > 0 {
+		(<-ws.results)()
+	}
+}
+
+func (ws *Workspace) waitDoc(d *Doc) {
+	for d.inflight {
+		(<-ws.results)()
+	}
+}
+
+// Settle starts what is due and waits until it is applied, repeating until
+// nothing more is due. It is for tests and for scripts without an event loop.
+func (ws *Workspace) Settle() {
+	for {
+		ws.Tick()
+		if ws.inflight == 0 {
+			return
+		}
+		ws.Drain()
+	}
+}
+
+// Flush writes everything that is unsaved, synchronously: the final save on
+// quit (D-42). It does not release the instance lock; see Shutdown.
+func (ws *Workspace) Flush() {
+	ws.Observe()
+	ws.Drain()
+	for _, d := range ws.docs {
+		ws.finalSave(d)
+	}
+	ws.Observe() // scratches may have received IDs
+	if ws.sessionPending() {
+		ws.runSync(ws.sessionTask())
+	}
+}
+
+// Shutdown flushes and releases the instance lock.
+func (ws *Workspace) Shutdown() error {
+	ws.Flush()
+	return ws.lock.Release()
+}
+
+// --- tasks ---
+
+// taskFor builds the background write for d and clears its request flags. The
+// text is snapshotted here, on the calling goroutine.
+func (ws *Workspace) taskFor(d *Doc) task {
+	explicit, restore := d.explicit, d.explicit && d.missing
+	d.explicit, d.urgent = false, false
+	d.firstEdit = time.Time{}
+	if d.Kind == Scratch {
+		return ws.scratchTask(d, explicit, restore)
+	}
+	switch {
+	case explicit:
+		return ws.fileSaveTask(d, restore)
+	case d.Buf.Dirty():
+		return ws.recoveryWriteTask(d)
+	}
+	return ws.recoveryDeleteTask(d)
+}
+
+// retryLater makes a failed write try again after the usual debounce.
+func (ws *Workspace) retryLater(d *Doc) {
+	now := ws.clock.Now()
+	d.lastEdit, d.firstEdit = now, now
+}
+
+func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
+	data, ver := d.Buf.Bytes(), d.Buf.Version()
+	id, ext, last := d.ID, d.Ext, d.stamp
+	p := ws.pool
+	return func() func() {
+		var (
+			res store.Result
+			st  store.Stamp
+			sc  pool.Scratch
+			err error
+		)
+		switch {
+		case id == "":
+			sc, st, err = p.Create(ext, data)
+		case restore:
+			res, err = p.Restore(id, ext, data)
+		default:
+			res, err = p.Save(id, data, last)
+		}
+		var moved pool.Scratch
+		var movedStamp store.Stamp
+		moveOK := false
+		if err == nil && res.Conflict {
+			// Our text is in the conflict copy. Continue it in a brand-new
+			// scratch so the externally changed file is never written by us;
+			// drop the conflict copy only once the new file reads back equal.
+			if sc2, st2, cerr := p.Create(ext, data); cerr == nil {
+				if got, _, rerr := store.Read(sc2.Path); rerr == nil && bytes.Equal(got, data) {
+					moved, movedStamp, moveOK = sc2, st2, true
+					_ = os.Remove(res.ConflictPath)
+				}
+			}
+		}
+		return func() {
+			switch {
+			case err != nil:
+				ws.setStatus("Save failed: %v", err)
+				ws.retryLater(d)
+			case id == "":
+				d.ID, d.stamp, d.persisted = sc.ID, st, ver
+				d.missing = false
+				if explicit {
+					ws.setStatus("Saved")
+				}
+			case res.Missing:
+				d.missing = true
+				ws.setStatus("Scratch file was deleted elsewhere — Ctrl+S to re-save")
+			case res.Conflict && moveOK:
+				d.ID, d.stamp, d.persisted, d.missing, d.halted = moved.ID, movedStamp, ver, false, false
+				ws.setStatus("Changed elsewhere: your text continues in a new scratch; the other version is kept")
+			case res.Conflict:
+				d.halted, d.persisted = true, ver
+				ws.setStatus("Changed elsewhere: your text is in %s; autosave stopped for this tab", filepath.Base(res.ConflictPath))
+			default:
+				d.stamp, d.persisted, d.missing = res.Stamp, ver, false
+				if explicit {
+					ws.setStatus("Saved")
+				}
+			}
+		}
+	}
+}
+
+func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
+	data, ver := d.Buf.Bytes(), d.Buf.Version()
+	path, last, sd := d.Path, d.stamp, ws.stateDir
+	return func() func() {
+		var (
+			res store.Result
+			err error
+		)
+		if restore {
+			res.Stamp, err = store.Write(path, data, 0o644)
+		} else {
+			res, err = store.SafeWrite(path, data, 0o644, last)
+		}
+		switch {
+		case err != nil:
+		case res.Conflict:
+			removeRecovery(sd, path) // our text now lives in the conflict file
+		case !res.Missing:
+			removeRecovery(sd, path)
+		}
+		return func() {
+			switch {
+			case err != nil:
+				ws.setStatus("Save failed: %v", err)
+			case res.Missing:
+				d.missing = true
+				ws.setStatus("File was deleted elsewhere — Ctrl+S to re-save")
+			case res.Conflict:
+				// The tab moves to the conflict copy; the original is never
+				// written by us again.
+				d.Path, d.stamp, d.missing = res.ConflictPath, res.Stamp, false
+				d.persisted, d.hasRecovery = ver, false
+				if d.Buf.Version() == ver {
+					d.Buf.MarkSaved()
+				}
+				ws.setStatus("Changed elsewhere: saved your version as %s; the original file is untouched", filepath.Base(res.ConflictPath))
+			default:
+				d.stamp, d.missing = res.Stamp, false
+				d.persisted, d.hasRecovery = ver, false
+				if d.Buf.Version() == ver {
+					d.Buf.MarkSaved()
+				}
+				ws.setStatus("Saved %s", filepath.Base(path))
+			}
+		}
+	}
+}
+
+func (ws *Workspace) recoveryWriteTask(d *Doc) task {
+	content, ver := string(d.Buf.Bytes()), d.Buf.Version()
+	path, base, sd, now := d.Path, d.stamp, ws.stateDir, ws.clock.Now()
+	return func() func() {
+		err := writeRecovery(sd, path, content, base, now)
+		return func() {
+			if err != nil {
+				ws.setStatus("Recovery copy failed: %v", err)
+				ws.retryLater(d)
+				return
+			}
+			d.persisted, d.hasRecovery = ver, true
+		}
+	}
+}
+
+func (ws *Workspace) recoveryDeleteTask(d *Doc) task {
+	path, sd := d.Path, ws.stateDir
+	return func() func() {
+		removeRecovery(sd, path)
+		return func() { d.hasRecovery = false }
+	}
+}

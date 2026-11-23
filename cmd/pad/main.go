@@ -2,20 +2,22 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 
-	"github.com/tilleti/pad/internal/buffer"
-	"github.com/tilleti/pad/internal/store"
+	"github.com/tilleti/pad/internal/app"
+	"github.com/tilleti/pad/internal/state"
 	"github.com/tilleti/pad/internal/term"
+	"github.com/tilleti/pad/internal/term/api"
 	"github.com/tilleti/pad/internal/ui"
 )
 
 const version = "pad dev"
+
+// newScreen opens the terminal. Tests replace it with an in-memory screen.
+var newScreen = func() (api.Screen, error) { return term.New() }
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -39,56 +41,34 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 
-	// Reserved for Phase 1 pool wiring; nothing reads it yet.
-	pool := *poolFlag
-	if pool == "" {
-		pool = os.Getenv("PAD_POOL")
-	}
-	_ = pool
-
-	ed, err := newEditor(fs.Arg(0))
-	if err != nil {
-		fmt.Fprintln(stderr, "pad:", err)
-		return 1
-	}
-	if err := runEditor(ed); err != nil {
+	if err := edit(*poolFlag, fs.Args()); err != nil {
 		fmt.Fprintln(stderr, "pad:", err)
 		return 1
 	}
 	return 0
 }
 
-// newEditor builds the editor for the optional file argument: an empty
-// in-memory buffer, or the file's contents. Nothing is written back yet.
-func newEditor(file string) (*ui.Editor, error) {
-	var data []byte
-	title := "Untitled"
-	if file != "" {
-		var err error
-		if data, _, err = store.Read(file); err != nil {
-			return nil, err
+// edit opens the pool (first instance restores the last session), runs the
+// editor until the user quits, and saves everything on the way out.
+func edit(poolFlag string, files []string) (err error) {
+	dirs, err := state.ResolveDefault(poolFlag)
+	if err != nil {
+		return err
+	}
+	ws, err := app.Start(app.StartOptions{Dirs: dirs, Files: files})
+	if err != nil {
+		return err
+	}
+	// Whatever happens below, the final save and lock release must run.
+	defer func() {
+		if serr := ws.Shutdown(); err == nil {
+			err = serr
 		}
-		title = filepath.Base(file)
-	}
-	buf, err := buffer.New(data)
-	notice := "(not saved: Phase 1 in progress)"
-	if errors.Is(err, buffer.ErrInvalidUTF8) {
-		notice = "(read-only: not valid UTF-8)"
-	} else if err != nil {
-		return nil, err
-	}
-	ed := ui.NewEditor(buf)
-	ed.Title = title
-	ed.Notice = notice
-	return ed, nil
-}
-
-// runEditor takes over the terminal until the user quits.
-func runEditor(ed *ui.Editor) error {
-	screen, err := term.New()
+	}()
+	screen, err := newScreen()
 	if err != nil {
 		return err
 	}
 	defer screen.Fini()
-	return ui.Run(screen, ed)
+	return ui.Run(screen, ui.NewApp(ws))
 }

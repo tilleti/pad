@@ -111,17 +111,27 @@ func ResolveDefault(poolFlag string) (Dirs, error) {
 	return Resolve(os.Getenv, runtime.GOOS, home, poolFlag)
 }
 
-// canonical makes p absolute and clean, and resolves symlinks when p exists,
-// so one pool always maps to the same per-pool state folder.
+// canonical makes p absolute and clean and resolves symlinks in the longest
+// part of p that exists, re-appending the rest. A pool that does not exist yet
+// therefore maps to the same path as after it is created (on macOS /var is a
+// link to /private/var), so it always gets the same per-pool state folder.
 func canonical(p string) (string, error) {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		return "", fmt.Errorf("state: %w", err)
 	}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		abs = resolved
+	rest := ""
+	for cur := abs; ; {
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(resolved, rest), nil
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs, nil
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
 	}
-	return abs, nil
 }
 
 // PoolStateDir returns stateRoot/pools/<16 hex chars of sha256(poolAbs)>.

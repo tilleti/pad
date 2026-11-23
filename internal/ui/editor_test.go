@@ -40,9 +40,7 @@ func (s *session) play(events ...api.Event) {
 		s.sc.Inject(ev)
 	}
 	s.sc.Inject(ctrlKey("q"))
-	if err := Run(s.sc, s.ed); err != nil {
-		s.t.Fatal(err)
-	}
+	runEditor(s.sc, s.ed)
 }
 
 func (s *session) cursor() (x, y int) {
@@ -111,9 +109,7 @@ func TestShiftArrowsSelectAndTypingReplaces(t *testing.T) {
 	s.sc.Inject(key(api.KeyRight, shift))
 	// No Ctrl+Q here: look at the frame with the selection showing.
 	s.sc.Fini()
-	if err := Run(s.sc, s.ed); err != nil {
-		t.Fatal(err)
-	}
+	runEditor(s.sc, s.ed)
 	for x, want := range []api.Style{api.StyleReverse, api.StyleReverse, api.StyleDefault} {
 		if got := s.sc.StyleAt(x, 0); got != want {
 			t.Errorf("style at %d = %v, want %v", x, got, want)
@@ -287,7 +283,7 @@ func TestCtrlQQuits(t *testing.T) {
 	s2 := newSession(t, 40, 4, "")
 	s2.sc.Inject(ctrlKey("q"))
 	done := make(chan error, 1)
-	go func() { done <- Run(s2.sc, s2.ed) }()
+	go func() { runEditor(s2.sc, s2.ed); done <- nil }()
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -397,5 +393,22 @@ func TestResizeRedraws(t *testing.T) {
 	s.play()
 	if got := rows(s)[0]; got != "hel" {
 		t.Errorf("row 0 after resize = %q", got)
+	}
+}
+
+// runEditor is the bare single-buffer loop: events in, redraw, until quit.
+func runEditor(screen api.Screen, ed *Editor) {
+	ed.Draw(screen)
+	for ev := range screen.Events() {
+		switch ev := ev.(type) {
+		case api.KeyEvent:
+			if ed.HandleKey(ev) == ActionQuit {
+				return
+			}
+		case api.PasteEvent:
+			ed.HandlePaste(ev.Text)
+		}
+		ed.Draw(screen)
+		screen.Show()
 	}
 }
