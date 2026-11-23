@@ -34,8 +34,20 @@ type Editor struct {
 	// NoDirty hides the "•" unsaved mark (scratches save themselves).
 	NoDirty bool
 
-	scrollY int // first visible line
-	scrollX int // first visible display column
+	// Wrap turns on soft word wrap (D-46). Unless the user toggled it on
+	// this tab (wrapToggled), the App sets it from the document's extension.
+	Wrap        bool
+	wrapToggled bool
+
+	scrollY   int // first visible line
+	scrollSub int // with Wrap: first visible row within that line
+	scrollX   int // first visible display column (0 with Wrap)
+
+	// The column that wrapped Up/Down keep, valid while the cursor is
+	// still where the last vertical move put it.
+	goalSet bool
+	goalPos buffer.Pos
+	goalX   int
 	viewW   int // text area size as of the last Draw
 	viewH   int
 	quit    bool
@@ -121,6 +133,11 @@ func (e *Editor) cellWidth(cluster string, x int) int {
 
 // ensureVisible scrolls so the cursor is inside the text area.
 func (e *Editor) ensureVisible() {
+	if e.Wrap {
+		e.ensureVisibleWrapped()
+		return
+	}
+	e.scrollSub = 0
 	cur := e.Buf.Cursor().Pos
 	if e.viewH > 0 {
 		if cur.Line < e.scrollY {
@@ -167,6 +184,18 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 	}
 	e.viewW, e.viewH = w, h-1
 	e.ensureVisible()
+
+	if e.Wrap {
+		e.drawWrapped(s, y0, w)
+		e.drawStatus(s, w, y0+h-1)
+		if e.viewH > 0 {
+			x, y := e.wrappedCursor()
+			s.ShowCursor(x, y0+y)
+		} else {
+			s.HideCursor()
+		}
+		return
+	}
 
 	from, to, hasSel := e.Buf.Cursor().Selection()
 	for row := 0; row < e.viewH; row++ {

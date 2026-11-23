@@ -113,3 +113,10 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 1. "Scratch: Delete (Move to Trash)" (`scratch.delete`) is palette-only, with no confirmation: nothing is erased, the file goes to `pool/trash/`. The tab's latest text is written first, so the trash copy matches what the tab showed.
 2. A never-written empty scratch just closes. If the scratch's file vanished elsewhere, its text is written back and then trashed.
 3. A tab whose text sits in a conflict copy refuses to delete (its ID names the other version). On a file tab the command does nothing but say so: PAD never deletes real files.
+
+## Word wrap (2026-11-23, not yet confirmed)
+
+1. Wraps by default: `.txt`, `.md`, `.markdown` and files with no extension. Re-checked on every draw, so Set Language and Save As change it, until the user runs "View: Toggle Word Wrap" (`view.wrap`, palette-only) on that tab; from then on the tab keeps the user's choice. The choice is not saved in the session.
+2. A row breaks after the last space that fits; a longer word is split between characters. Spaces at a break hang at the end of the row and are not drawn; a cursor among them shows at the last column.
+3. Up/Down and PgUp/PgDn move by screen row and keep the column the run of moves started from. Home, End, Smart Home and selection commands still work on the whole line.
+4. Tabs in a wrapped row expand from the start of that row.

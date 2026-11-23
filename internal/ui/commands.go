@@ -60,8 +60,18 @@ func buildRegistry() []Command {
 	moves := []move{
 		{"left", "Left", plain((*buffer.Buffer).Left)},
 		{"right", "Right", plain((*buffer.Buffer).Right)},
-		{"up", "Up", plain((*buffer.Buffer).Up)},
-		{"down", "Down", plain((*buffer.Buffer).Down)},
+		{"up", "Up", func(e *Editor, c buffer.Cursor, x bool) buffer.Cursor {
+			if e.Wrap {
+				return e.verticalWrapped(c, -1, x)
+			}
+			return e.Buf.Up(c, x)
+		}},
+		{"down", "Down", func(e *Editor, c buffer.Cursor, x bool) buffer.Cursor {
+			if e.Wrap {
+				return e.verticalWrapped(c, 1, x)
+			}
+			return e.Buf.Down(c, x)
+		}},
 		{"word-left", "Word Left", plain((*buffer.Buffer).WordLeft)},
 		{"word-right", "Word Right", plain((*buffer.Buffer).WordRight)},
 		{"home", "Smart Home", plain((*buffer.Buffer).Home)},
@@ -69,9 +79,15 @@ func buildRegistry() []Command {
 		{"doc-start", "Document Start", plain((*buffer.Buffer).DocStart)},
 		{"doc-end", "Document End", plain((*buffer.Buffer).DocEnd)},
 		{"page-up", "Page Up", func(e *Editor, c buffer.Cursor, x bool) buffer.Cursor {
+			if e.Wrap {
+				return e.verticalWrapped(c, -e.pageSize(), x)
+			}
 			return e.Buf.PageUp(c, e.pageSize(), x)
 		}},
 		{"page-down", "Page Down", func(e *Editor, c buffer.Cursor, x bool) buffer.Cursor {
+			if e.Wrap {
+				return e.verticalWrapped(c, e.pageSize(), x)
+			}
 			return e.Buf.PageDown(c, e.pageSize(), x)
 		}},
 	}
@@ -111,6 +127,10 @@ func buildRegistry() []Command {
 		Command{"edit.delete", "Edit: Delete", func(e *Editor) { e.Buf.DeleteForward() }},
 		Command{"edit.newline", "Edit: Insert Newline", func(e *Editor) { e.Buf.Type("\n") }},
 		Command{"edit.tab", "Edit: Insert Tab", func(e *Editor) { e.Buf.Type("\t") }},
+
+		Command{"view.wrap", "View: Toggle Word Wrap", func(e *Editor) {
+			e.Wrap, e.wrapToggled = !e.Wrap, true
+		}},
 
 		Command{"app.quit", "PAD: Quit", func(e *Editor) { e.quit = true }},
 	)
