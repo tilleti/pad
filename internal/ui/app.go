@@ -352,6 +352,7 @@ func appCommands() []Command {
 		{"file.open", "File: Open…", on((*App).promptOpen)},
 		{"file.save", "File: Save", on(func(a *App) { a.WS.Save(a.WS.ActiveDoc()) })},
 		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
+		{"scratch.delete", "Scratch: Delete (Move to Trash)", on(func(a *App) { a.WS.DeleteScratch(a.WS.ActiveDoc()) })},
 		{"scratch.set-language", "Scratch: Set Language…", on((*App).promptSetLanguage)},
 		{"app.reveal-pool", "PAD: Reveal Pool Folder", on((*App).revealPool)},
 	}

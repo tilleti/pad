@@ -273,6 +273,61 @@ func (ws *Workspace) CloseTab(d *Doc) {
 	}
 	ws.waitDoc(d)
 	ws.finalSave(d)
+	ws.removeTab(i)
+}
+
+// DeleteScratch moves scratch d to the pool's trash and closes its tab
+// (D-47). Its latest text is written first, so the trash holds exactly what
+// the tab showed; nothing is erased. A never-written empty scratch just
+// closes. Real files are never deleted by PAD.
+func (ws *Workspace) DeleteScratch(d *Doc) {
+	i := ws.indexOf(d)
+	if i < 0 {
+		return
+	}
+	if d.Kind != Scratch {
+		ws.setStatus("Delete works on scratches; PAD never deletes your files")
+		return
+	}
+	ws.waitDoc(d)
+	ws.Observe()
+	ws.finalSave(d) // also re-creates a scratch whose file vanished
+	title := d.Title()
+	switch {
+	case d.halted:
+		// d.ID names the other version; ours is in a conflict copy.
+		ws.setStatus("Cannot delete: this tab's text is in a conflict copy")
+		return
+	case d.ID == "" && d.isEmpty():
+		// Never written and empty: nothing on disk.
+	case d.ID == "" || d.missing || ws.pending(d):
+		ws.setStatus("Cannot delete: the latest text is not saved yet")
+		return
+	default:
+		err := ws.pool.Delete(d.ID)
+		if errors.Is(err, pool.ErrNotFound) {
+			// The file vanished behind our back: put the tab's text back
+			// first, so the trash still gets it.
+			d.missing = true
+			ws.finalSave(d)
+			if d.missing || ws.pending(d) {
+				ws.setStatus("Cannot delete: the latest text is not saved yet")
+				return
+			}
+			err = ws.pool.Delete(d.ID)
+		}
+		if err != nil {
+			ws.setStatus("Cannot delete: %v", err)
+			return
+		}
+	}
+	ws.removeTab(i)
+	ws.setStatus("Moved to trash: %s", title)
+}
+
+// removeTab drops tab i without saving. Removing the last tab opens a fresh
+// scratch.
+func (ws *Workspace) removeTab(i int) {
 	ws.docs = append(ws.docs[:i], ws.docs[i+1:]...)
 	switch {
 	case len(ws.docs) == 0:

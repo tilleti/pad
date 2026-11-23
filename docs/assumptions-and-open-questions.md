@@ -107,3 +107,9 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 6. **First LSP languages.**
 7. **Self-update and telemetry:** assumed none; confirm.
 8. **Per-pool settings:** which settings (retention, sync, default promote folder) are per pool versus global.
+
+## Delete scratch (2026-11-23, not yet confirmed)
+
+1. "Scratch: Delete (Move to Trash)" (`scratch.delete`) is palette-only, with no confirmation: nothing is erased, the file goes to `pool/trash/`. The tab's latest text is written first, so the trash copy matches what the tab showed.
+2. A never-written empty scratch just closes. If the scratch's file vanished elsewhere, its text is written back and then trashed.
+3. A tab whose text sits in a conflict copy refuses to delete (its ID names the other version). On a file tab the command does nothing but say so: PAD never deletes real files.
