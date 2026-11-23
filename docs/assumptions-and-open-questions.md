@@ -36,6 +36,20 @@ These came from the first AI-generated doc set. Treat them as ideas to confirm, 
 
 Confirmed as D-32 to D-44 in `decisions.md`. This settles, from the list above: scratch ID format, pool and state folders, first-instance detection, clipboard approach. Still open from that list: project label storage, local history caps, SQLite index timing, first LSP languages.
 
+## Buffer behavior chosen in Phase 1 PR "internal/buffer" (2026-11-22, not yet confirmed)
+
+Implementation choices inside D-38/D-39 that the owner may want to change:
+
+1. One cursor per buffer; movement functions return a new cursor and the UI applies it. Moving the cursor ends the current undo group.
+2. A trailing newline is shown as a final empty line ("a\n" has 2 lines), and a file without one stays without one.
+3. Files with **mixed** line endings are saved with the ending of their first line break (all lines normalized). Pure LF or pure CRLF files round-trip byte for byte.
+4. Typed or pasted text: CRLF and lone CR become line breaks; invalid UTF-8 in pasted text becomes U+FFFD.
+5. Undo groups: typing runs end at a space or newline ("hello world" undoes in two steps); a pause over 1 s also ends a group; pastes and multi-character deletes are one step each; undoing back to the saved state makes the buffer clean again.
+6. Up on the first line goes to the start of the document; Down on the last line goes to the end.
+7. Word movement: Ctrl/Alt+Right lands at the end of a word, Left at its start, skipping spaces first and wrapping across lines.
+8. Left/Right with a selection collapses to the selection's edge.
+9. "Select line" includes the line break, except on the last line.
+
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).
