@@ -26,7 +26,7 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 | Command palette | F1 | Also `>` inside Ctrl+P |
 | Save / Save As (promote scratch) | Ctrl+S | |
 | Close tab | Ctrl+W | |
-| Next / previous tab | palette; key TBD *(spike 1)* | Ctrl+Tab never arrives on macOS; Alt+Left/Right arrive as Alt+b/Alt+f in Terminal.app. Candidates being tested: Alt+number, Ctrl+PgUp/PgDn |
+| Go to tab N / next / previous | Alt+1..9; next/previous via palette *(spike 1)* | Alt+number works in rex and Ghostty (Terminal.app needs Option as Meta). Ctrl+Tab and Ctrl+PgUp/PgDn are taken by macOS or the terminal; Alt+Left/Right arrive as Alt+b/f |
 | Find | Ctrl+F | |
 | Replace | Ctrl+R *(spike 1)* | Ctrl+H dropped: it arrives as Backspace in Terminal.app (legacy protocol). Ctrl+R works in both tested terminals |
 | Search across pool/folder | palette (key TBD) | Ctrl+Shift+F not usable |
@@ -41,10 +41,11 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 
 These do not reach the program on macOS in either tested terminal, or merge with other keys in legacy terminals. Actions that would want them stay palette-only:
 
-- Ctrl+Shift+letter, Ctrl+arrows, Ctrl+Tab / Ctrl+Shift+Tab, F11 (macOS reserves them)
+- Ctrl+arrows (macOS desktop switching), Ctrl+Tab / Ctrl+Shift+Tab and Ctrl+PgUp/PgDn (terminal tab shortcuts), F11 (macOS Show Desktop), Insert (absent on Mac keyboards)
+- Ctrl+Shift+letter as the only binding (works in Ghostty, not in Terminal.app or rex)
 - Ctrl+H, Ctrl+I, Ctrl+M, Ctrl+[ (same as Backspace, Tab, Enter, Esc in legacy terminals)
 - Cmd+anything (terminal-dependent)
 
-Home, End, PgUp, PgDn, Delete and Insert are expected for navigation but are still being retested.
+Home, End, PgUp, PgDn and Delete work in Ghostty; Terminal.app still to retest.
 
 Where a GUI shortcut cannot work, the action stays palette-only and the footer shows how to reach it. User remapping is a later question.
