@@ -32,6 +32,10 @@ These came from the first AI-generated doc set. Treat them as ideas to confirm, 
 - Clipboard approach (native tools versus the terminal's clipboard escape sequence)
 - How the "first instance" is detected (lock file with PID in the state directory is the likely approach)
 
+## Phase 1 proposals (2026-11-22)
+
+`docs/phase-1.md` proposes defaults P-1 to P-15 (scratch IDs, default extension, pool and state folders, instance lock, autosave timing, buffer structure, encoding, recovery copies for real files, session file, open/Save As prompts, quit behavior). They cover several items in the list above. None is decided until the owner confirms; then each becomes a D-xx entry.
+
 ## Open questions
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).

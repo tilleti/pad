@@ -86,3 +86,13 @@ Apple's `container` tool runs Linux containers as lightweight VMs on Apple silic
 - **Key input (spike 1):** not useful. Keys still come from the Mac terminal; a container does not reproduce Linux terminal emulators.
 
 Windows cannot be run this way; it needs a separate machine or VM later.
+
+## Decisions (2026-11-22, second session)
+
+These replace the "one spike at a time" and "agent cannot run Go" notes above.
+
+- **Pace:** spikes 2 and 3 run in parallel with the remaining spike 1 terminal tests; the owner reviews all three write-ups together.
+- **Go in the agent shell:** Claude Code runs on the owner's Mac and can build, run and test spike code directly.
+- **Windows and Linux via CI:** `phase-0` is pushed to origin and a spikes-only GitHub Actions workflow runs spike 2 on Windows, Ubuntu and macOS runners. Key input and clipboard still need real terminals.
+- **Synced-folder test:** spike 2 may use a temporary folder in the owner's iCloud Drive, deleted afterwards.
+- **Phase 1 spec:** may be drafted during Phase 0 (spec and proposed defaults only; no Phase 1 code until the owner approves).
