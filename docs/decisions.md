@@ -80,3 +80,14 @@ The source of truth. Every entry here was explicitly discussed and agreed on 202
 | D-42 | Quit saves and exits with no confirmation dialog | P-13 |
 | D-43 | Clipboard: native tools first; OSC 52 write over SSH or when none exist (always attempted, `HasClipboard()` ignored); otherwise an internal clipboard with a one-time notice | P-14, spike 3 |
 | D-44 | Store: Windows renames use POSIX semantics first, then `os.Rename`, retrying 2 s with backoff; PAD never holds files open; stale temp files are swept on start. External changes are detected by mtime + size (hash on mismatch) on focus and before each save, with fsnotify as a "re-check now" signal | Spike 2 |
+
+## Dogfooding feedback, round 1 (confirmed by the owner 2026-11-23)
+
+| ID | Decision | Notes |
+|---|---|---|
+| D-45 | Tabs get clearer styling (coloured tab bar, distinct active tab) and a gap between the tab bar and the first text line. Done in Phase 1 as a dogfooding fix | Vertical tabs: a possible option in Phase 5, not scheduled |
+| D-46 | Soft word wrap, done before Phase 2: on by default for prose files (`.txt`, `.md`, and scratches with those extensions), off for other extensions, with a "View: Toggle Word Wrap" command per tab. PAD draws the screen, so the terminal cannot wrap for it | Up/Down move by screen row while wrapping |
+| D-47 | "Scratch: Delete" palette command in Phase 1: moves the scratch to `pool/trash/` (D-20) and closes its tab. Nothing is erased. A trash view and restore stay in Phase 5 | |
+| D-48 | Basic mouse support in Phase 2: click to place the cursor, click a tab, wheel scroll, drag to select. Whether to add a menu bar is decided with it, in the Phase 2 spec. Meanwhile, make the palette less crowded | Resolves open question 3 |
+| D-49 | Spell checking comes through an LSP spelling server in Phase 4 (for prose files and scratches). Simple word suggestions from open buffers may come in Phase 4 too. No autocorrect | |
+| D-50 | Windows Terminal is a supported terminal on Windows | Extends D-31; other Windows and Linux terminals still open |
