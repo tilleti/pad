@@ -22,3 +22,6 @@ func syncDir(dir string) error {
 }
 
 func retryable(error) bool { return false }
+
+// renameOnce: POSIX rename semantics are the default here, so posix is a no-op.
+func renameOnce(src, dst string, _ bool) error { return os.Rename(src, dst) }

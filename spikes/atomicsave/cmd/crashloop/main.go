@@ -56,15 +56,17 @@ func verify(data []byte) error {
 	return nil
 }
 
-func child(target, mode string, seed int64) {
+func child(target, mode string, posix bool, seed int64) {
 	r := rand.New(rand.NewSource(seed))
+	o := atomic.DefaultOptions
+	o.PosixRename = posix
 	for {
 		c := makeContent(r)
 		switch mode {
 		case "naive": // control: in-place truncate+write, expected to produce partial files
 			os.WriteFile(target, c, 0o644)
 		default:
-			if err := atomic.WriteFile(target, c, 0o644); err != nil {
+			if _, err := atomic.WriteFileOpts(target, c, 0o644, o); err != nil {
 				fmt.Fprintln(os.Stderr, "child write:", err)
 				os.Exit(2)
 			}
@@ -78,11 +80,12 @@ func main() {
 	isChild := flag.Bool("child", false, "internal: run as the writing child")
 	target := flag.String("target", "", "internal: target path for child")
 	mode := flag.String("mode", "atomic", "atomic or naive (control: in-place os.WriteFile)")
+	posix := flag.Bool("posix", false, "use POSIX-semantics rename (Windows)")
 	maxDelay := flag.Int("maxdelay", 50, "max random ms before kill")
 	flag.Parse()
 
 	if *isChild {
-		child(*target, *mode, time.Now().UnixNano()^int64(os.Getpid()))
+		child(*target, *mode, *posix, time.Now().UnixNano()^int64(os.Getpid()))
 		return
 	}
 	d := *dir
@@ -112,7 +115,7 @@ func main() {
 	existed := false
 	var sizes []int
 	for i := 0; i < *n; i++ {
-		cmd := exec.Command(exe, "-child", "-target", tgt, "-mode", *mode)
+		cmd := exec.Command(exe, "-child", "-target", tgt, "-mode", *mode, fmt.Sprintf("-posix=%v", *posix))
 		cmd.Stderr = os.Stderr
 		if err := cmd.Start(); err != nil {
 			fmt.Fprintln(os.Stderr, "start:", err)
@@ -152,8 +155,8 @@ func main() {
 			}
 		}
 	}
-	fmt.Printf("crashloop mode=%s iterations=%d valid=%d corrupt=%d missing=%d absent_before_first_write=%d leftover_temps=%d\n",
-		*mode, *n, valid, corrupt, lost, absentOK, temps)
+	fmt.Printf("crashloop mode=%s posix=%v iterations=%d valid=%d corrupt=%d missing=%d absent_before_first_write=%d leftover_temps=%d\n",
+		*mode, *posix, *n, valid, corrupt, lost, absentOK, temps)
 	if corrupt > 0 || lost > 0 {
 		os.Exit(1)
 	}

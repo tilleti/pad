@@ -39,6 +39,8 @@ jobs:
         run: go build -o bin/ ./spikes/atomicsave/cmd/...
       - name: crashloop (1000 iterations, atomic)
         run: bin/crashloop -n 1000 -dir "$RUNNER_TEMP" 2>&1 | tee out/crashloop.txt
+      - name: crashloop (1000 iterations, atomic, POSIX rename; no-op off Windows)
+        run: bin/crashloop -n 1000 -posix -dir "$RUNNER_TEMP" 2>&1 | tee out/crashloop-posix.txt
       - name: crashloop control (naive in-place write, expected to show corruption)
         run: bin/crashloop -n 200 -mode naive -dir "$RUNNER_TEMP" 2>&1 | tail -5 | tee out/crashloop-naive.txt || true
       - name: winlock

@@ -20,6 +20,10 @@ type Options struct {
 	// RenameBudget is the total time to keep retrying a rename that fails with
 	// a sharing/access-denied error (Windows only). Zero means no retry.
 	RenameBudget time.Duration
+	// PosixRename (Windows only, no-op elsewhere) renames with POSIX
+	// semantics so the target can be replaced while other processes have it
+	// open. Falls back to os.Rename where the OS or filesystem lacks support.
+	PosixRename bool
 }
 
 // DefaultOptions is what WriteFile uses.
@@ -87,7 +91,7 @@ func WriteFileOpts(path string, data []byte, perm fs.FileMode, o Options) (st St
 		return st, err
 	}
 
-	st.Retries, err = renameRetry(tmp, path, o.RenameBudget)
+	st.Retries, err = renameRetry(tmp, path, o.RenameBudget, o.PosixRename)
 	if err != nil {
 		return st, err
 	}
@@ -106,11 +110,11 @@ func WriteFileOpts(path string, data []byte, perm fs.FileMode, o Options) (st St
 
 // renameRetry renames, retrying with exponential backoff while the error is
 // one retryable() accepts (platform specific), until budget is spent.
-func renameRetry(src, dst string, budget time.Duration) (retries int, err error) {
+func renameRetry(src, dst string, budget time.Duration, posix bool) (retries int, err error) {
 	deadline := time.Now().Add(budget)
 	delay := 5 * time.Millisecond
 	for {
-		err = os.Rename(src, dst)
+		err = renameOnce(src, dst, posix)
 		if err == nil || !retryable(err) || !time.Now().Add(delay).Before(deadline) {
 			return retries, err
 		}
