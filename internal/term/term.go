@@ -88,6 +88,11 @@ func toTcell(st api.Style) tcell.Style {
 		return tcell.StyleDefault.Reverse(true)
 	case api.StyleDim:
 		return tcell.StyleDefault.Dim(true)
+	case api.StyleTab:
+		// ANSI colour 8, so it follows the terminal's own palette.
+		return tcell.StyleDefault.Background(tcell.ColorGray)
+	case api.StyleTabActive:
+		return tcell.StyleDefault.Bold(true)
 	}
 	return tcell.StyleDefault
 }
