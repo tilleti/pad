@@ -34,7 +34,7 @@ These came from the first AI-generated doc set. Treat them as ideas to confirm, 
 
 ## Phase 1 proposals (2026-11-22)
 
-`docs/phase-1.md` proposes defaults P-1 to P-15 (scratch IDs, default extension, pool and state folders, instance lock, autosave timing, buffer structure, encoding, recovery copies for real files, session file, open/Save As prompts, quit behavior). They cover several items in the list above. None is decided until the owner confirms; then each becomes a D-xx entry.
+Confirmed as D-32 to D-44 in `decisions.md`. This settles, from the list above: scratch ID format, pool and state folders, first-instance detection, clipboard approach. Still open from that list: project label storage, local history caps, SQLite index timing, first LSP languages.
 
 ## Open questions
 

@@ -63,3 +63,20 @@ The source of truth. Every entry here was explicitly discussed and agreed on 202
 
 - Anything in the original brainstorm docs counts as an assumption, not a decision, unless it appears in this log.
 - Decisions are changed only by an explicit new decision, recorded here with the date.
+
+## Phase 1 defaults (confirmed by the owner 2026-11-22; details in `phase-1.md`)
+
+| ID | Decision | Was |
+|---|---|---|
+| D-33 | Scratch IDs are time-sortable 26-character ULID-layout IDs (Crockford base32, lowercase, standard library); filename `<id>.<ext>` | P-1 |
+| D-34 | New scratches default to `.txt`; a "Set language" command renames the extension | P-2 |
+| D-35 | Default pool: macOS `~/Library/Application Support/PAD/pool`, Linux `$XDG_DATA_HOME/pad/pool`, Windows `%LocalAppData%\PAD\pool`; override with `--pool` or `PAD_POOL`. Not under Documents, which macOS may sync (keeps D-18 opt-in) | P-3 |
+| D-36 | Machine-local state: macOS `~/Library/Application Support/PAD/state`, Linux `$XDG_STATE_HOME/pad`, Windows `%LocalAppData%\PAD\state`; override with `PAD_STATE`; one subfolder per pool. First instance is detected with an OS file lock (flock / LockFileEx) that dies with the process | P-4, P-5 |
+| D-37 | Scratch autosave 750 ms after the last edit, at least every 5 s while typing, and on quit, tab switch and focus loss; writes off the UI goroutine | P-6 |
+| D-38 | Text buffer is a list of lines behind a small interface; cursor moves by grapheme cluster with display-width columns; undo grouped by pause or word | P-7 |
+| D-39 | UTF-8 only; invalid UTF-8 opens read-only with a notice. Each file keeps its LF/CRLF style; new scratches use LF | P-8 |
+| D-40 | Until real-file autosave (Phase 3), dirty real-file buffers get a recovery copy in local state, restored on relaunch | P-9 |
+| D-41 | Session is `session.json` in the pool's state subfolder, written atomically by the first instance only. Ctrl+O and Save As use path prompts (Tab completion; Save As prefilled from the folder and first line) | P-10 to P-12 |
+| D-42 | Quit saves and exits with no confirmation dialog | P-13 |
+| D-43 | Clipboard: native tools first; OSC 52 write over SSH or when none exist (always attempted, `HasClipboard()` ignored); otherwise an internal clipboard with a one-time notice | P-14, spike 3 |
+| D-44 | Store: Windows renames use POSIX semantics first, then `os.Rename`, retrying 2 s with backoff; PAD never holds files open; stale temp files are swept on start. External changes are detected by mtime + size (hash on mismatch) on focus and before each save, with fsnotify as a "re-check now" signal | Spike 2 |

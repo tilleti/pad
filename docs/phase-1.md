@@ -1,6 +1,6 @@
 # Phase 1 spec: a notepad that never loses anything
 
-Status: **draft, awaiting owner review (2026-11-22).** Roadmap reference: `docs/roadmap.md` (Phase 1). No Phase 1 code is written until the owner approves this spec and the proposed defaults below.
+Status: **approved 2026-11-22.** Roadmap reference: `docs/roadmap.md` (Phase 1). The proposed defaults below were confirmed as D-33 to D-44 (keymap: D-32); `docs/decisions.md` is authoritative.
 
 ## Goal
 
@@ -22,9 +22,9 @@ A usable everyday notepad: type into a scratch, kill the process at any moment, 
 
 Go-anywhere and search (Phase 2); syntax highlighting, autosave of real files, local history, splits, multi-instance editing rules beyond "first instance saves session" (Phase 3); LSP (Phase 4); retention, trash UI, themes, packaging (Phase 5); mouse; config file; key remapping.
 
-## Proposed defaults (need owner confirmation)
+## Defaults (confirmed; see D-32 to D-44)
 
-Each of these is a design choice not covered by `docs/decisions.md`. They are also listed in `docs/assumptions-and-open-questions.md`. Once confirmed they become D-31 onward.
+Kept here for context; `docs/decisions.md` is the source of truth.
 
 | # | Topic | Proposal | Why |
 |---|---|---|---|
@@ -41,7 +41,7 @@ Each of these is a design choice not covered by `docs/decisions.md`. They are al
 | P-11 | Open file | Ctrl+O and palette: a path prompt with Tab completion of folder names | Plain Ctrl+letter keys arrive in every tested terminal (Ctrl+O still to confirm in spike 1); no file explorer needed yet |
 | P-12 | Save As prompt | Path prompt prefilled with the current folder and a filename from the scratch's first line | D-21 |
 | P-13 | Quit | Ctrl+Q quits immediately after a final save; nothing to confirm, since scratches are always saved and dirty real files have recovery copies | Notepad-like, no "save changes?" dialog |
-| P-14 | Clipboard | Decided by spike 3 | |
+| P-14 | Clipboard | Native first, OSC 52 over SSH, internal fallback (D-43) | Spike 3 |
 | P-15 | Keymap | Decided: D-32 (`docs/keybindings.md`) | |
 
 ## Conflict handling in Phase 1
