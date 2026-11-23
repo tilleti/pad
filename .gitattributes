@@ -1,0 +1,4 @@
+# Go sources always use LF, even on Windows checkouts (gofmt requires it).
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf
