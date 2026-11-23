@@ -4,11 +4,11 @@ Last updated: 2026-11-22 (second session). Branch: `phase-0` (local only; push b
 
 ## Where we are
 
-Phase 0 (cross-OS spikes). All three spike tools exist. Spike 2 is complete (macOS, iCloud, and Windows/Ubuntu/macOS CI). What remains is owner key and clipboard testing in real terminals, and owner review. The Phase 1 spec is drafted (`docs/phase-1.md`) and awaits review. No production code (`cmd/`, `internal/`) yet.
+Phase 0 (cross-OS spikes) is complete for macOS plus Windows/Linux CI for spike 2. Decisions D-31 (supported macOS terminals) and D-32 (keymap) recorded. What remains is owner review of the write-ups and the Phase 1 spec. The Phase 1 spec is drafted (`docs/phase-1.md`) and awaits review. No production code (`cmd/`, `internal/`) yet.
 
 | Spike | Tool | Write-up | Remaining |
 |---|---|---|---|
-| 1 Key input | `spikes/keyinput` (free-form, and `-guided` checklist that writes a results table) | `docs/spikes/key-input.md` (rex, Terminal.app) | Ghostty guided run done. Owner: guided run in VS Code terminal and Terminal.app (D-31 supported set); retest Shift+Home/End, F1, F11 |
+| 1 Key input | `spikes/keyinput` (free-form, and `-guided` checklist that writes a results table) | `docs/spikes/key-input.md` (rex, Terminal.app) | Done for macOS (Ghostty, VS Code, Terminal.app); keymap settled as D-32. Windows/Linux later |
 | 2 Atomic save | `spikes/atomicsave` + `.github/workflows/spikes.yml` | `docs/spikes/atomic-save.md` (macOS, iCloud, Windows/Ubuntu/macOS CI, Windows POSIX rename) | Second-device iCloud test (owner, optional) |
 | 3 Clipboard | `spikes/clipboard` | `docs/spikes/clipboard.md` (tcell research, macOS native; Terminal.app and Claude desktop panel ignore OSC 52) | VS Code terminal: full OSC 52 read/write to 1 MB. iTerm2/tmux/SSH only if they will be supported |
 
@@ -30,10 +30,9 @@ SSH has no key loaded in Claude Code's shell. Push over HTTPS with gh's credenti
 
 ## Next steps
 
-2. Owner: run `go run ./spikes/keyinput -guided` in iTerm2, VS Code terminal and Terminal.app; run `go run ./spikes/clipboard` per its README. Leave the generated `.md` files in the repo root (git-ignored) for the agent to fold in.
-3. Agent: fold CI and owner results into the three write-ups; finalize `docs/keybindings.md`.
-4. Owner: review the three write-ups and `docs/phase-1.md` (confirm or change P-1 to P-15).
-5. Merge `phase-0` into `main`; record confirmed P-items as D-31 onward; start Phase 1 (PR 1: skeleton + CI).
+1. Owner: review the three spike write-ups and `docs/phase-1.md` (confirm or change P-1 to P-15; P-15 keymap is now D-32).
+2. Merge `phase-0` into `main`; record confirmed P-items as D-33 onward; start Phase 1 (PR 1: skeleton + CI).
+3. Later: Windows and Linux key and clipboard tests on real machines.
 
 ## Open questions still pending
 

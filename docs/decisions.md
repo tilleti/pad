@@ -48,8 +48,8 @@ The source of truth. Every entry here was explicitly discussed and agreed on 202
 
 | ID | Decision | Notes |
 |---|---|---|
-| D-32 | macOS keymap from spike 1 (2026-11-22): palette is Ctrl+P then `>` (F1 extra where it arrives); quit is Ctrl+Q plus palette; Replace is Ctrl+R; tabs are Alt+1..9 plus palette, with a one-time hint when VS Code's Option-as-Meta is off; selection keys Terminal.app cannot send are covered by palette commands and a documented profile tweak | Details in `keybindings.md` |
 | D-22 | GUI-style, modeless keybindings with a command palette; every action reachable via the palette; no core action depends on keys that legacy terminals cannot send | Draft keymap in `keybindings.md` |
+| D-32 | macOS keymap from spike 1 (2026-11-22): palette is Ctrl+P then `>` (F1 extra where it arrives); quit is Ctrl+Q plus palette; Replace is Ctrl+R; tabs are Alt+1..9 plus palette, with a one-time hint when VS Code's Option-as-Meta is off; selection keys Terminal.app cannot send are covered by palette commands and a documented profile tweak | Details in `keybindings.md` |
 
 ## Pools, instances and projects
 

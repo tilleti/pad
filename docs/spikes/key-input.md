@@ -14,7 +14,7 @@ Tool: `spikes/keyinput` (tcell v3.6.0). Date: 2026-11-22. Machine: MacBook Air, 
 | VS Code 1.147 | `vscode` | 1 (kitty) | Guided run; VS Code keeps some keys for itself |
 | Terminal.app 488.9 | `Apple_Terminal` | 0 (legacy) | Guided run (Option as Meta on) |
 
-## Results
+## Results (first free-form runs; superseded where the guided runs below differ)
 
 Legend: OK = delivered as a distinct key; MERGED = arrives as a different key; MISSING = not delivered (or not seen in the log); n/t = not tested.
 
@@ -51,17 +51,39 @@ Kitty protocol, so the legacy ambiguities disappear:
 - **Merged:** Alt+Left/Right arrive as Alt+b / Alt+f, same as Terminal.app (macOS word-jump mapping).
 - **Unclear, retest:** Shift+Home arrived as Shift+End and Shift+End as Shift+Right, which looks like the prompts and presses got out of step; F1 and F11 recorded a Cmd+C (`Meta+c`) first, with F1 arriving just after. F11 is reserved by macOS (Show Desktop).
 
- (proposed, not yet applied to `keybindings.md`)
+## VS Code terminal (guided run, 2026-11-22)
 
-- **Replace:** drop Ctrl+H. Use Ctrl+R (works in both terminals) plus the palette.
-- **Next/previous tab:** Alt+Left/Right merge in Terminal.app and Ghostty; Ctrl+Tab and Ctrl+PgUp/PgDn are taken by Ghostty. **Alt+1..9 (go to tab N) works in rex and Ghostty**; Terminal.app needs "Use Option as Meta". Proposal: Alt+number plus palette.
-- **Anything needing Ctrl+Shift, Ctrl+arrows or Ctrl+Tab:** palette-only as the default (D-22). Ctrl+Shift works in Ghostty, so it can be an extra binding, never the only one.
-- **Home/End/PgUp/PgDn/Delete:** retest before assuming they work.
-- PAD must detect and work in both legacy (protocol 0) and enhanced terminals.
+- **Distinct:** Ctrl+H/I/M/[; Ctrl+Shift+F/P; Home, End, PgUp, PgDn, Delete; Ctrl+PgUp/PgDn; Shift+Home/End; F2, F4, F7 to F10, F12.
+- **Taken by VS Code (never arrive):** **F1** (VS Code's command palette), F3, F5, F6, **Ctrl+Q**, Ctrl+Tab, Ctrl+Shift+Tab.
+- **Option key:** Alt+letter and Alt+number arrive as typed characters (å, ¡, ™) because `terminal.integrated.macOptionIsMeta` is off by default. Alt+Up/Down arrived as Ctrl+Up/Down. Alt+Left/Right are Alt+b/f as elsewhere.
+- **Missing:** Ctrl+Left/Right (macOS), Insert, F11.
+
+## Terminal.app (guided run, 2026-11-22)
+
+- **Merged (legacy protocol):** Ctrl+H/I/M/[ become Backspace/Tab/Enter/Esc; Ctrl+Shift+Tab becomes Shift+Tab; **Shift+Up/Down arrive as plain Up/Down**.
+- **Missing:** Ctrl+Shift+letter, Ctrl+Tab, Ctrl+Left/Right, Ctrl+PgUp/PgDn, **Shift+Home/End**, Insert, F11.
+- **Works:** every Ctrl+letter tested, including Ctrl+Q and Ctrl+P; Alt+letter and Alt+number (Option as Meta is on); Home, End, PgUp, PgDn, Delete (the earlier "missing" in the table above was wrong); F2 to F10, F12.
+- **F1 arrived as Down:** probably out of step; F1 still needs one manual check.
+
+## Keys that work in all three D-31 terminals
+
+Every Ctrl+letter except Ctrl+H/I/M/[ (and Ctrl+Q, which VS Code keeps); Shift+Left/Right; Home, End, PgUp, PgDn, Delete; Esc; F2, F4, F7 to F10, F12. Alt+letter and Alt+number work in all three only with Option-as-Meta enabled in VS Code and Terminal.app.
+
+Problems this found in the draft keymap: F1 (palette) and Ctrl+Q (quit) are taken by VS Code; Shift+Up/Down and Shift+Home/End do not reach the program in Terminal.app.
+
+## Outcome (owner decisions, D-32)
+
+- Palette: Ctrl+P then `>`; F1 is an extra where it arrives.
+- Quit: Ctrl+Q plus a palette command.
+- Replace: Ctrl+R (Ctrl+H dropped).
+- Tabs: Alt+1..9 plus palette; one-time hint when VS Code's Option-as-Meta is off.
+- Selection: palette commands cover what Terminal.app cannot send; docs show the profile tweak.
+- Ctrl+Shift, Ctrl+arrows, Ctrl+Tab: never the only binding for an action.
+- PAD must work in both legacy (Terminal.app) and kitty-protocol terminals (Ghostty, VS Code).
 
 ## Still to test
 
-iTerm2 and VS Code terminal; Home, End, PgUp, PgDn, Delete, Insert; Ctrl+X in Terminal.app; Alt+Left/Right with Option-as-Meta on and off; Alt+number; Ctrl+PgUp/PgDn.
+Windows and Linux terminals (no machine yet). Optional: F1 in Terminal.app (one result looked out of step).
 
 ## Appendix: Ghostty guided table
 

@@ -42,7 +42,7 @@ Each of these is a design choice not covered by `docs/decisions.md`. They are al
 | P-12 | Save As prompt | Path prompt prefilled with the current folder and a filename from the scratch's first line | D-21 |
 | P-13 | Quit | Ctrl+Q quits immediately after a final save; nothing to confirm, since scratches are always saved and dirty real files have recovery copies | Notepad-like, no "save changes?" dialog |
 | P-14 | Clipboard | Decided by spike 3 | |
-| P-15 | Keymap | `docs/keybindings.md` after spike 1 review | |
+| P-15 | Keymap | Decided: D-32 (`docs/keybindings.md`) | |
 
 ## Conflict handling in Phase 1
 
