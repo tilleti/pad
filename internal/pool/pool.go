@@ -364,8 +364,8 @@ func (p *Pool) Promote(id, dest string, data []byte) (store.Stamp, error) {
 }
 
 // moveFile renames src to dst. On Windows another process may briefly hold a
-// file, so it retries with backoff for up to 2 s (D-44); store's own helper is
-// unexported, so this is a small local copy of the idea.
+// file, so it retries with backoff for up to 2 s (D-44). It deliberately does not
+// use store's rename, which replaces an existing target; callers check first.
 func moveFile(src, dst string) error {
 	deadline := time.Now().Add(2 * time.Second)
 	delay := 5 * time.Millisecond
