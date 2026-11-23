@@ -38,7 +38,16 @@ The control proves the harness catches partial files. Leftover temp files are ex
 | Ubuntu | Same as macOS: always succeeds, 0 retries |
 | Windows | **Any open handle blocks the rename, even one opened with `FILE_SHARE_DELETE`** (all three holder types behaved the same). With the 2 s budget: holds of 50 ms (4 retries, 80 ms), 200 ms (6, 320 ms) and 1 s (9, 1.3 s) succeeded; 3 s and indefinite holds failed with "Access is denied" |
 
-**Windows finding:** the prediction that `FILE_SHARE_DELETE` readers would not block us was wrong. Go's `os.Rename` uses `MoveFileEx`, which refuses to replace a file that anything has open. Windows 10 1607+ offers POSIX-style rename (`SetFileInformationByHandle` with `FILE_RENAME_FLAG_POSIX_SEMANTICS`), which replaces the name even while readers hold the old file. Worth a short follow-up test before Phase 1's `store`; until then the retry budget plus a fallback is the plan.
+**Windows finding:** the prediction that `FILE_SHARE_DELETE` readers would not block us was wrong for Go's `os.Rename`, which uses `MoveFileEx`: that refuses to replace a file that anything has open.
+
+**Follow-up: POSIX-semantics rename** ([run 45110061385](https://github.com/tilleti/pad/actions/runs/45110061385)). `SetFileInformationByHandle` with `FileRenameInfoEx` and `FILE_RENAME_FLAG_POSIX_SEMANTICS | REPLACE_IF_EXISTS` (Windows 10 1607+, NTFS):
+
+| Holder of the target | `MoveFileEx` (os.Rename) | POSIX rename |
+|---|---|---|
+| Allows delete (`FILE_SHARE_DELETE`; typical of indexers, antivirus, well-behaved readers) | Blocked until it closes | **Replaced instantly at every hold time, 0 retries**; the holder keeps reading the old content |
+| Does not allow delete (Go's `os.Open`, plain `CreateFile`) | Blocked until it closes | Blocked until it closes (sharing violation) |
+
+A 1000-iteration crash loop with POSIX rename on Windows: 1000 complete files, 0 partial. With the 2 s retry budget, holds up to about 1.3 s succeed either way.
 
 ### Save cost (Q2), macOS, 50 runs
 
@@ -77,7 +86,7 @@ fsnotify reports instantly but the event type varies by how the other program wr
 ## Recommendation for `internal/store` (Phase 1)
 
 1. Keep the spike's write path: temp file in the same folder, `Sync`, rename, parent-folder sync on macOS and Linux. All writes off the UI goroutine.
-2. Windows: retry the rename on sharing, access-denied and lock errors with backoff from 5 ms doubling to 250 ms, **2 s total budget** (CI: covers holds up to about 1.5 s). When the budget runs out, keep the text in memory, keep retrying in the background on the next autosave tick, and tell the user if it persists; never block typing. Test POSIX-semantics rename (see the Windows finding) as a possible fix.
+2. Windows: rename with **POSIX semantics first**, falling back to `os.Rename` if the filesystem does not support it (FAT, some network drives). Retry sharing, access-denied and lock errors with backoff from 5 ms doubling to 250 ms, **2 s total budget**. When the budget runs out, keep the text in memory, retry on the next autosave tick, and tell the user if it persists; never block typing.
 3. PAD must never hold files open: read the whole file and close it at once, so PAD never blocks its own or other programs' saves (CI showed `FILE_SHARE_DELETE` alone does not prevent blocking).
 4. Conflict check: record mtime, size and sha256 at every read and write; before writing, compare mtime + size, and hash only on mismatch, so a plain touch is not a conflict.
 5. Detection: poll mtime + size on focus and before each save; add fsnotify as a prompt "re-check now" signal. fsnotify is used only by the spike today; adopting it in Phase 1 needs owner approval (`docs/tech.md`).
@@ -85,5 +94,4 @@ fsnotify reports instantly but the event type varies by how the other program wr
 
 ## Still to do
 
-- Optional: test POSIX-semantics rename on Windows CI.
 - A second-device iCloud edit test (owner).
