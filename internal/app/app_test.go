@@ -40,6 +40,13 @@ func (e *env) start(files ...string) *Workspace {
 	if err != nil {
 		e.t.Fatal(err)
 	}
+	// Release the instance lock before t.TempDir's cleanup runs (cleanups run
+	// last-in first-out): Windows cannot delete a file that is still open.
+	// Release is idempotent, so tests that already shut down are unaffected.
+	e.t.Cleanup(func() {
+		ws.Drain()
+		_ = ws.lock.Release()
+	})
 	return ws
 }
 
