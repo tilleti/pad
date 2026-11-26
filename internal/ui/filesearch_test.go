@@ -463,6 +463,11 @@ func TestSearchFiles5000Performance(t *testing.T) {
 		// the real targets are checked by the normal (non-race) test run.
 		firstLimit, totalLimit = 30*time.Second, 2*time.Minute
 	}
+	// The first pass over 5 000 freshly written files is cold: on Windows CI
+	// the virus scanner inspects each file on first open (~280 ms to the first
+	// result there). Log it, then measure warm, which is the everyday case.
+	coldFirst, coldTotal, _ := timeSearch(a, "kubernetes")
+	t.Logf("cold pass: first result %v, finished %v (not checked)", coldFirst, coldTotal)
 	for _, q := range []string{"kubernetes", "ipsum dolor sit", "zzqqxx"} {
 		first, total, n := timeSearch(a, q)
 		t.Logf("%-16q %6d matches: first result %v, finished %v", q, n, first, total)
