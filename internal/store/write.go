@@ -195,3 +195,44 @@ func SweepTemps(dir string, olderThan time.Duration) (removed int, err error) {
 	}
 	return removed, err
 }
+
+// ErrChanged is returned by Replace when the target is no longer the file we
+// recorded: it was edited or deleted behind our back, so nothing is written.
+var ErrChanged = errors.New("store: file changed on disk")
+
+// Replace atomically overwrites an existing file the user agreed to replace
+// (Save As over an existing file). last is the Stamp recorded when the user
+// was asked: if the target no longer matches it (changed, or gone), nothing is
+// written and ErrChanged is returned (invariant 3). Unlike SafeWrite it never
+// makes a conflict copy; the caller reports the refusal.
+func Replace(path string, data []byte, perm fs.FileMode, last Stamp) (Stamp, error) {
+	status, _, err := Check(path, last)
+	if err != nil {
+		return Stamp{}, err
+	}
+	if status != Unchanged {
+		return Stamp{}, ErrChanged
+	}
+	return Write(path, data, perm)
+}
+
+// Remove deletes path. On Windows another process may briefly hold the file,
+// so it retries with the same backoff as Write's rename. A file that is
+// already gone is not an error.
+func Remove(path string) error {
+	deadline := time.Now().Add(RenameBudget)
+	delay := 5 * time.Millisecond
+	for {
+		err := os.Remove(path)
+		if err == nil || errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if !retryable(err) || !time.Now().Add(delay).Before(deadline) {
+			return err
+		}
+		time.Sleep(delay)
+		if delay < 250*time.Millisecond {
+			delay *= 2
+		}
+	}
+}
