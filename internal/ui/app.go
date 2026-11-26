@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -64,7 +65,10 @@ func (a *App) HandleEvent(ev api.Event) Action {
 		if a.pal != nil {
 			act = a.paletteKey(ev)
 		} else if a.prompt != nil {
-			if a.prompt.handleKey(ev) {
+			// The submit callback may open a follow-up prompt (a confirm),
+			// which must stay open: only close the prompt that got the key.
+			p := a.prompt
+			if p.handleKey(ev) && a.prompt == p {
 				a.prompt = nil
 			}
 		} else {
@@ -381,10 +385,47 @@ func (a *App) promptSaveAs() {
 		def = app.SuggestPath(a.cwd, first, d.Ext)
 	}
 	a.prompt = newPrompt("Save as:", def, true, func(path string) {
-		if err := a.WS.SaveAs(d, path); err != nil {
-			a.WS.Status = "Cannot save as: " + err.Error()
-		}
+		a.finishSaveAs(d, a.WS.SaveAs(d, path), path)
 	})
+}
+
+// finishSaveAs reports the outcome of a Save As. An existing destination
+// opens an overwrite question instead; answering y overwrites, but only if
+// the file is still the one that was asked about.
+func (a *App) finishSaveAs(d *app.Doc, err error, path string) {
+	var exists *app.DestExistsError
+	switch {
+	case err == nil:
+	case errors.As(err, &exists):
+		a.prompt = newConfirm(exists.Path+" exists. Overwrite? (y/N)", func() {
+			if err := a.WS.SaveAsOverwrite(d, path, exists.Stamp); err != nil {
+				a.WS.Status = "Cannot save as: " + err.Error()
+			}
+		})
+	default:
+		a.WS.Status = "Cannot save as: " + err.Error()
+	}
+}
+
+// saveActive is File: Save. A scratch whose file was deleted on disk asks
+// first; the status line shows it as [deleted on disk].
+func (a *App) saveActive() {
+	d := a.WS.ActiveDoc()
+	if d.Kind == app.Scratch && d.Missing() {
+		a.prompt = newConfirm("Deleted on disk. Save it again? (y/N)", func() { a.WS.Save(d) })
+		return
+	}
+	a.WS.Save(d)
+}
+
+// deleteActiveFile is File: Delete…: it asks, then deletes the real file.
+func (a *App) deleteActiveFile() {
+	d := a.WS.ActiveDoc()
+	path, ok := a.WS.PrepareDeleteFile(d)
+	if !ok {
+		return
+	}
+	a.prompt = newConfirm("Delete "+path+"? (y/N)", func() { a.WS.DeleteFile(d) })
 }
 
 func (a *App) promptSetLanguage() {
@@ -424,8 +465,9 @@ func appCommands() []Command {
 		{"tab.next", "Tab: Next", on(func(a *App) { a.WS.Next() })},
 		{"tab.prev", "Tab: Previous", on(func(a *App) { a.WS.Prev() })},
 		{"file.open", "File: Open…", on((*App).promptOpen)},
-		{"file.save", "File: Save", on(func(a *App) { a.WS.Save(a.WS.ActiveDoc()) })},
+		{"file.save", "File: Save", on((*App).saveActive)},
 		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
+		{"file.delete", "File: Delete…", on((*App).deleteActiveFile)},
 		{"scratch.delete", "Scratch: Delete (Move to Trash)", on(func(a *App) { a.WS.DeleteScratch(a.WS.ActiveDoc()) })},
 		{"scratch.set-language", "Scratch: Set Language…", on((*App).promptSetLanguage)},
 		{"app.reveal-pool", "PAD: Reveal Pool Folder", on((*App).revealPool)},

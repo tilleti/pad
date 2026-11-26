@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -389,47 +391,119 @@ func (ws *Workspace) Save(d *Doc) {
 	ws.Tick()
 }
 
+// DestExistsError is SaveAs's answer when dest is an existing file: nothing
+// was written. Stamp identifies the file as it is now, so the caller can ask
+// the user whether to overwrite it and then pass the Stamp to SaveAsOverwrite,
+// which refuses if the file changed in between (invariant 3).
+type DestExistsError struct {
+	Path  string
+	Stamp store.Stamp
+}
+
+func (e *DestExistsError) Error() string { return e.Path + " exists" }
+
+// errDestChanged is SaveAsOverwrite's refusal when dest is no longer the file
+// the user was asked about.
+var errDestChanged = errors.New("destination changed on disk since you were asked; not overwritten")
+
 // SaveAs writes d to dest and makes dest the document's file (D-21). A scratch
 // is promoted: dest is written and verified before the pool copy is removed,
 // and the tab keeps its buffer, so undo still works. An existing dest is never
-// overwritten.
+// overwritten here: SaveAs returns a *DestExistsError for the caller to ask
+// the user, and SaveAsOverwrite finishes the job. A dest open in another tab
+// is refused outright.
 func (ws *Workspace) SaveAs(d *Doc, dest string) error {
 	abs, err := filepath.Abs(dest)
 	if err != nil {
 		return err
 	}
-	if fi, err := os.Stat(abs); err == nil {
-		if fi.IsDir() {
-			return errors.New("that is a folder")
+	if o := ws.docByPath(abs); o != nil && o != d {
+		return fmt.Errorf("%s is open in another tab; close it first", o.Title())
+	}
+	fi, err := os.Stat(abs)
+	switch {
+	case err == nil && fi.IsDir():
+		return errors.New("that is a folder")
+	case err == nil:
+		if d.Kind == File && d.Path == abs {
+			ws.Save(d) // "Save as" the tab's own file is a plain, conflict-checked save
+			return nil
 		}
-		return errors.New("file already exists")
+		_, st, rerr := store.Read(abs)
+		if rerr != nil {
+			return rerr
+		}
+		return &DestExistsError{Path: abs, Stamp: st}
+	case !errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+	return ws.saveAs(d, abs, nil)
+}
+
+// SaveAsOverwrite is SaveAs for a dest the user agreed to replace. asked is
+// the Stamp from the DestExistsError: if dest changed or vanished since, it
+// refuses and writes nothing. The write is atomic, and for a scratch the pool
+// copy goes only after the new file verifies (D-21).
+func (ws *Workspace) SaveAsOverwrite(d *Doc, dest string, asked store.Stamp) error {
+	abs, err := filepath.Abs(dest)
+	if err != nil {
+		return err
 	}
 	if o := ws.docByPath(abs); o != nil && o != d {
-		return errors.New("already open in another tab")
+		return fmt.Errorf("%s is open in another tab; close it first", o.Title())
 	}
+	if d.Kind == File && d.Path == abs {
+		ws.Save(d)
+		return nil
+	}
+	return ws.saveAs(d, abs, &asked)
+}
+
+// saveAs does the write: replace == nil requires that abs does not exist;
+// otherwise abs is overwritten if it still matches *replace.
+func (ws *Workspace) saveAs(d *Doc, abs string, replace *store.Stamp) error {
 	ws.waitDoc(d)
 	data := d.Buf.Bytes()
-	var st store.Stamp
+	var (
+		st  store.Stamp
+		err error
+	)
 	switch d.Kind {
 	case Scratch:
-		st, err = ws.pool.Promote(d.ID, abs, data)
-		if errors.Is(err, pool.ErrDestExists) {
-			return errors.New("file already exists")
+		if replace != nil {
+			st, err = ws.pool.PromoteReplace(d.ID, abs, data, *replace)
+		} else {
+			st, err = ws.pool.Promote(d.ID, abs, data)
 		}
-		if err != nil {
+		switch {
+		case errors.Is(err, pool.ErrDestExists):
+			return errors.New("file already exists")
+		case errors.Is(err, pool.ErrChanged):
+			return errDestChanged
+		case err != nil:
 			return err
 		}
 		d.Kind, d.ID, d.Ext = File, "", ""
 	case File:
-		var res store.Result
-		res, err = store.SafeWrite(abs, data, 0o644, store.Stamp{})
-		if err != nil {
-			return err
+		if replace != nil {
+			st, err = store.Replace(abs, data, 0o644, *replace)
+			if errors.Is(err, store.ErrChanged) {
+				return errDestChanged
+			}
+			if err != nil {
+				return err
+			}
+		} else {
+			var res store.Result
+			res, err = store.SafeWrite(abs, data, 0o644, store.Stamp{})
+			if err != nil {
+				return err
+			}
+			if res.Conflict {
+				return fmt.Errorf("file appeared meanwhile; your text is in %s", filepath.Base(res.ConflictPath))
+			}
+			st = res.Stamp
 		}
-		if res.Conflict {
-			return fmt.Errorf("file appeared meanwhile; your text is in %s", filepath.Base(res.ConflictPath))
-		}
-		st = res.Stamp
 		removeRecovery(ws.stateDir, d.Path)
 	}
 	d.Path, d.stamp = abs, st
@@ -441,6 +515,104 @@ func (ws *Workspace) SaveAs(d *Doc, dest string) error {
 	removeRecovery(ws.stateDir, abs) // a stale copy for a file we just wrote
 	ws.setStatus("Saved as %s", abs)
 	return nil
+}
+
+// --- deleting a real file ---
+
+// deletedDirName is the folder under the state directory that keeps the last
+// text of every file deleted from PAD.
+const deletedDirName = "deleted"
+
+// PrepareDeleteFile checks that file tab d can be deleted, before the user is
+// asked: it must be a file tab, and the file must not have changed on disk
+// since PAD last read or wrote it. It reports the file's path; ok = false
+// means it set Status to the reason and the command should stop. A file that
+// is already gone passes (the kept copy and the closed tab are still wanted).
+func (ws *Workspace) PrepareDeleteFile(d *Doc) (path string, ok bool) {
+	if ws.indexOf(d) < 0 {
+		return "", false
+	}
+	if d.Kind != File {
+		ws.setStatus("Use Scratch: Delete for scratches")
+		return "", false
+	}
+	ws.waitDoc(d)
+	status, _, err := store.Check(d.Path, d.stamp)
+	switch {
+	case err != nil:
+		ws.setStatus("Cannot delete: %v", err)
+		return "", false
+	case status == store.Changed:
+		ws.setStatus("Changed on disk; not deleted")
+		return "", false
+	}
+	return d.Path, true
+}
+
+// DeleteFile deletes the real file behind file tab d and closes the tab. Order
+// matters: the tab's current text (what the user sees, with the file's line
+// ending) is first written atomically to <state>/deleted/<time>-<name>; only
+// after that succeeds is the file removed, then its recovery copy, then the
+// tab closed. Nothing the user typed is ever lost this way. The file is
+// checked again just before removal; if it changed meanwhile it is left alone
+// (the kept copy stays). The outcome is reported in Status.
+func (ws *Workspace) DeleteFile(d *Doc) {
+	path, ok := ws.PrepareDeleteFile(d)
+	if !ok {
+		return
+	}
+	i := ws.indexOf(d)
+	data := d.Buf.Bytes()
+	keep, err := ws.keepDeletedCopy(path, data)
+	if err != nil {
+		ws.setStatus("Cannot delete: could not keep a copy: %v", err)
+		return
+	}
+	status, _, err := store.Check(path, d.stamp)
+	switch {
+	case err != nil:
+		ws.setStatus("Cannot delete: %v (copy kept in %s)", err, keep)
+		return
+	case status == store.Changed:
+		ws.setStatus("Changed on disk; not deleted")
+		return
+	case status == store.Unchanged:
+		if err := store.Remove(path); err != nil {
+			ws.setStatus("Cannot delete: %v", err)
+			return
+		}
+	}
+	removeRecovery(ws.stateDir, path)
+	title := d.Title()
+	ws.removeTab(i)
+	ws.setStatus("Deleted %s (copy kept in PAD state)", title)
+}
+
+// keepDeletedCopy writes data to <state>/deleted/<YYYYMMDD-HHMMSS>-<base>,
+// choosing "<ts>-2-<base>", "<ts>-3-<base>"... if the name is taken so an
+// earlier copy is never overwritten. It returns the path written.
+func (ws *Workspace) keepDeletedCopy(path string, data []byte) (string, error) {
+	dir := filepath.Join(ws.stateDir, deletedDirName)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	ts := ws.clock.Now().Format("20060102-150405")
+	base := filepath.Base(path)
+	name := filepath.Join(dir, ts+"-"+base)
+	for n := 2; ; n++ {
+		_, err := os.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		name = filepath.Join(dir, ts+"-"+strconv.Itoa(n)+"-"+base)
+	}
+	if _, err := store.Write(name, data, 0o600); err != nil {
+		return "", err
+	}
+	return name, nil
 }
 
 // finalSave writes whatever d still needs, synchronously, for tab close and

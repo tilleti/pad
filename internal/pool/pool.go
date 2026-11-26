@@ -333,23 +333,43 @@ func (p *Pool) Delete(id string) error {
 // result is ErrDestExists and the pool copy stays. If verification fails the
 // pool copy stays and ErrVerify is returned. The returned Stamp is dest's.
 func (p *Pool) Promote(id, dest string, data []byte) (store.Stamp, error) {
+	return p.promote(id, dest, data, nil)
+}
+
+// PromoteReplace is Promote for a destination the user agreed to overwrite.
+// last is dest's Stamp recorded when the user was asked: if dest changed or
+// vanished since, nothing is written and ErrChanged is returned. The pool
+// copy is still removed only after the new file reads back equal (D-21).
+func (p *Pool) PromoteReplace(id, dest string, data []byte, last store.Stamp) (store.Stamp, error) {
+	return p.promote(id, dest, data, &last)
+}
+
+// promote is the shared body: replace == nil refuses an existing dest;
+// otherwise dest is overwritten if it still matches *replace.
+func (p *Pool) promote(id, dest string, data []byte, replace *store.Stamp) (store.Stamp, error) {
 	s, err := p.Get(id)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return store.Stamp{}, err
 	}
-	if _, err := os.Lstat(dest); err == nil {
-		return store.Stamp{}, ErrDestExists
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	if replace == nil {
+		if _, err := os.Lstat(dest); err == nil {
+			return store.Stamp{}, ErrDestExists
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return store.Stamp{}, err
+		}
+		// Zero stamp: if dest appears meanwhile, SafeWrite makes a conflict
+		// copy instead of overwriting it.
+		res, err := store.SafeWrite(dest, data, filePerm, store.Stamp{})
+		if err != nil {
+			return store.Stamp{}, err
+		}
+		if res.Conflict {
+			return store.Stamp{}, ErrDestExists
+		}
+	} else if _, err := store.Replace(dest, data, filePerm, *replace); errors.Is(err, store.ErrChanged) {
+		return store.Stamp{}, ErrChanged
+	} else if err != nil {
 		return store.Stamp{}, err
-	}
-	// Zero stamp: if dest appears meanwhile, SafeWrite makes a conflict copy
-	// instead of overwriting it.
-	res, err := store.SafeWrite(dest, data, filePerm, store.Stamp{})
-	if err != nil {
-		return store.Stamp{}, err
-	}
-	if res.Conflict {
-		return store.Stamp{}, ErrDestExists
 	}
 	got, st, err := store.Read(dest)
 	if err != nil {

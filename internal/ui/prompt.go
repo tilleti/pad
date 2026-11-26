@@ -18,7 +18,15 @@ type prompt struct {
 	text     []rune
 	hint     string // candidate names after an ambiguous Tab
 	complete bool   // Tab completes file names
+	confirm  bool   // yes/no question: one key answers it
 	submit   func(text string)
+}
+
+// newConfirm returns a yes/no prompt showing question (e.g. "Delete x? (y/N)").
+// Only y or Y answers yes and runs yes; every other key, Esc and Enter
+// included, answers no and closes it, so the default is always "no".
+func newConfirm(question string, yes func()) *prompt {
+	return &prompt{label: question, confirm: true, submit: func(string) { yes() }}
 }
 
 func newPrompt(label, text string, complete bool, submit func(string)) *prompt {
@@ -28,6 +36,12 @@ func newPrompt(label, text string, complete bool, submit func(string)) *prompt {
 // handleKey returns done = true when the prompt should close (accepted or
 // cancelled).
 func (p *prompt) handleKey(ev api.KeyEvent) (done bool) {
+	if p.confirm {
+		if ev.Key == api.KeyRune && ev.Mods&(api.ModCtrl|api.ModAlt|api.ModMeta) == 0 && (ev.Text == "y" || ev.Text == "Y") {
+			p.submit("y")
+		}
+		return true
+	}
 	switch {
 	case ev.Key == api.KeyEsc:
 		return true
@@ -59,6 +73,9 @@ func (p *prompt) handleKey(ev api.KeyEvent) (done bool) {
 }
 
 func (p *prompt) insert(s string) {
+	if p.confirm {
+		return
+	}
 	for _, r := range s {
 		if !unicode.IsControl(r) {
 			p.text = append(p.text, r)
