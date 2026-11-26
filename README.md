@@ -28,12 +28,28 @@ go run ./cmd/pad notes.txt  # also opens a file
 | Do | Keys |
 |---|---|
 | New scratch / close tab | Ctrl+N / Ctrl+W |
-| Switch tab | Alt+1..9, or Ctrl+P and pick a tab |
+| Go anywhere (tabs, scratches, files) | Ctrl+P |
 | Every command | Ctrl+P, then type `>` (F1 where your terminal sends it) |
-| Open file / save | Ctrl+O / Ctrl+S (Save As is in the palette) |
+| Open folder or file | Ctrl+O |
+| Save / Save As | Ctrl+S (Save As is in the palette) |
+| Find / Replace | Ctrl+F / Ctrl+R |
+| Switch tab | Alt+1..9 |
+| Menu | F10, or click ≡ at the right of the tab bar |
 | Undo / redo | Ctrl+Z / Ctrl+Y |
 | Cut / copy / paste | Ctrl+X / Ctrl+C / Ctrl+V |
 | Quit | Ctrl+Q (everything is already saved) |
+
+The mouse works too: click to place the cursor, drag or Shift+click to select, double-click a word, scroll with the wheel, click a tab to switch, middle-click a tab to close it. "View: Toggle Mouse" turns mouse capture off so your terminal's own selection works.
+
+## Finding things
+
+- **Ctrl+P** lists open tabs, pinned and recent scratches, and files under the search folder. Type words separated by spaces; all of them must match (`kub meet`). Start with `#label` to filter by label, `:N` to go to line N, or `>` to list commands.
+- **Ctrl+O** opens the folder picker. Recent files and folders are listed first. Type to filter, Enter opens a file or enters a folder, and Backspace on an empty filter goes up. Type a path starting with `/`, `~`, `..` or `C:\` to jump there, and Tab completes it.
+- **Ctrl+F** and **Ctrl+R** open the find and replace bars. Enter or Down goes to the next match, Up to the previous. Alt+C, Alt+W and Alt+R toggle case, whole word and regex. Alt+A replaces all in one undo step. Tab switches fields and Esc closes the bar.
+- **Search: In Pool and Folder…** (palette only) searches every scratch and file under the search folder. Alt+S changes the scope and Enter opens the file at the match. **Search: Show Last Results** brings the list back.
+- **Search: Set Folder…** sets the search folder (default: the folder PAD was launched from).
+- **Scratch: Set Label…** files a scratch under a label (a subfolder of the pool). **Scratch: Toggle Pin** pins it; pinned scratches show ▪ in the tab bar.
+- Replace across files with a preview is coming later in Phase 2.
 
 Scratches live in `~/Library/Application Support/PAD/pool` on macOS (`$XDG_DATA_HOME/pad/pool` on Linux, `%LocalAppData%\PAD\pool` on Windows); use `--pool <dir>` or `PAD_POOL` for another pool. In VS Code's terminal, turn on `terminal.integrated.macOptionIsMeta` for the Alt keys.
 
