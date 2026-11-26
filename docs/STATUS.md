@@ -26,7 +26,7 @@ Workflow: each work item is a small PR into `phase-2`, merged once CI is green o
 
 **Acceptance criteria** (`docs/phase-2.md`):
 
-1. Go anywhere, 3 000 scratches: **partly met; needs an owner decision.** Up to 4 letters of the title's rarest word put the scratch first 60% of the time (93% when that word is unique to the title; top 3: 81%). Remembering two words and typing up to 3 letters of each (≤7 keystrokes) puts it first 96% of the time (top 3: 100%). Single-word misses are words shared by many titles, which 4 letters cannot separate. `TestAcceptanceCriterion1` logs the distribution.
+1. Go anywhere, 3 000 scratches: **met as restated by D-65** (owner, 2026-11-26). Up to 4 letters of a word unique to the title: first result 93%. Two remembered words, up to 3 letters each: first 96%, top 3 100%. `TestAcceptanceCriterion1` guards these.
 2. Find/replace in a buffer with options; Replace All is one undo step: met (tests).
 3. Search across pool and folder, skips, never blocks typing: met (tests).
 4. Replace across files: preview first, nothing written on cancel, files changed since the search skipped (size + content hash), interrupted apply leaves only complete files: met (unit tests + `TestReplaceCrashRecovery`).
@@ -49,9 +49,8 @@ Implementation choices awaiting owner confirmation are in `docs/assumptions-and-
 ## Next steps
 
 1. Owner: dogfood the `phase-2` build (criterion 8). Build it with `go build -o pad ./cmd/pad` on the `phase-2` branch.
-2. Owner: decide whether criterion 1 is met as "one rare word or two short words" (see above), or whether ranking needs more work.
-3. Owner: confirm or change the Phase 2 choices in `docs/assumptions-and-open-questions.md`.
-4. Agent: fix what dogfooding finds; then merge `phase-2` into `main` and write the Phase 3 spec.
+2. Owner: confirm or change the Phase 2 choices in `docs/assumptions-and-open-questions.md`.
+3. Agent: fix what dogfooding finds; then merge `phase-2` into `main` and write the Phase 3 spec.
 
 ## Open questions still pending
 
