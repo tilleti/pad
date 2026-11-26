@@ -13,16 +13,18 @@ func TestReplaceAndRemove(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, st, _ := Read(p)
-	if _, err := Replace(p, []byte("b"), 0o644, st); err != nil {
+	// A different size: Check compares mtime and size first (D-44), and two
+	// same-size writes within one filesystem clock tick look unchanged.
+	if _, err := Replace(p, []byte("bb"), 0o644, st); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(p); string(got) != "b" {
+	if got, _ := os.ReadFile(p); string(got) != "bb" {
 		t.Errorf("file = %q", got)
 	}
 	if _, err := Replace(p, []byte("c"), 0o644, st); !errors.Is(err, ErrChanged) {
 		t.Errorf("stale stamp: err = %v", err)
 	}
-	if got, _ := os.ReadFile(p); string(got) != "b" {
+	if got, _ := os.ReadFile(p); string(got) != "bb" {
 		t.Errorf("stale replace wrote: %q", got)
 	}
 	if err := Remove(p); err != nil {
