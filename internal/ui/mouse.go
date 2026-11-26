@@ -59,6 +59,8 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 		return a.menuMouse(ev)
 	case a.pal != nil:
 		return a.paletteMouse(ev)
+	case a.pick != nil:
+		return a.pickerMouse(ev)
 	case a.prompt != nil:
 		return ActionNone
 	}

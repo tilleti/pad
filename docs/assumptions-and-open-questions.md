@@ -127,6 +127,16 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 2. The last 5 commands run from the palette come first, newest first (a quiet one too, while it is recent). The rest is sorted by title, so categories group together. The recent list is per run, not saved.
 3. Matching: a title that starts with the whole query gets a bonus, so typing a title from its start always finds it first ("Select: Line" before "Select: Line End").
 
+## Ctrl+O folder picker details (Phase 2, D-64; not yet confirmed)
+
+1. Recents live in `recent.json` in the pool's state folder (atomic write, `0600`): the last 10 files opened with Ctrl+O (or File: Open) and the last 10 folders those files came from, newest first. Files given on the command line or restored from the session are not recorded. Any running instance may update it: each update re-reads the file, adds the path and rewrites it, so the last writer wins (two instances opening at the same instant can lose one entry). Missing files and folders are skipped when the list is shown, not deleted from the file.
+2. Recents are listed (and matched while filtering) only in the start folder. The start folder is the active file tab's folder, else the launch folder.
+3. Order: recent files, recent folders, `..` (not at a root), subfolders, files, then hidden (dot) folders and files, each group sorted case-insensitively. Hidden means a leading dot, on every OS (the Windows hidden attribute is not read). Hidden entries are dimmed.
+4. Filtering is the palette's fuzzy matcher on the entry name; `..` is not shown while filtering. A separator typed right after the exact name of a subfolder (`src/`) enters it.
+5. A filter starting with `/`, `~`, `..` or `./` is a path (Windows also: a drive letter, `\\server`, `\`). Enter opens the file or enters the folder; Tab completes like Save As and lists the candidates when ambiguous; a missing path shows "Not found: ..." in the header and keeps the picker open. `~` expands only for `~`, `~/x` and `~\x`.
+6. An unreadable folder shows "Cannot read folder: ..." in the footer and still lists `..`. On Windows going up from a drive root shows the drive list (A: to Z: probed with `os.Stat`).
+7. The wheel moves the selection (like the palette); a click on a row selects and accepts it; a click outside the box closes it.
+
 ## Known limits (2026-11-25)
 
 1. The conflict check (D-44) treats a file with the same mtime and size as unchanged without hashing. A same-size external edit within one filesystem clock tick (a few ms on Linux ext4) of PAD's last read or write is not detected. Rare in practice; revisit for real-file autosave in Phase 3 (option: always compare the hash before writing).

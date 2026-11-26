@@ -149,43 +149,6 @@ func TestNextPrevAreCommands(t *testing.T) {
 	}
 }
 
-func TestOpenPromptWithCompletion(t *testing.T) {
-	e := newAppEnv(t)
-	file := filepath.Join(e.root, "notes-todo.txt")
-	if err := os.WriteFile(file, []byte("buy milk"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	e.send(ctrlKey("o"))
-	if r := e.rows(); !strings.HasPrefix(r[7], " Open: ") || !strings.Contains(r[7], e.root) {
-		t.Fatalf("prompt row = %q", r[7])
-	}
-	e.typ("notes-t")
-	e.send(key(api.KeyTab, 0))
-	if !strings.HasSuffix(e.rows()[7], "notes-todo.txt") {
-		t.Fatalf("after Tab: %q", e.rows()[7])
-	}
-	e.send(key(api.KeyEnter, 0))
-	d := e.ws.ActiveDoc()
-	if d.Path != file || e.rows()[2] != "buy milk" || !strings.Contains(e.rows()[0], "notes-todo.txt") {
-		t.Fatalf("after open: path %q rows %q", d.Path, e.rows()[:3])
-	}
-	if strings.HasPrefix(e.rows()[7], " Open:") {
-		t.Error("prompt still showing")
-	}
-
-	// Esc cancels; opening a missing file reports instead of crashing.
-	e.send(ctrlKey("o"), key(api.KeyEsc, 0))
-	if len(e.ws.Docs()) != 2 {
-		t.Fatalf("Esc opened something: %d tabs", len(e.ws.Docs()))
-	}
-	e.send(ctrlKey("o"))
-	e.typ("nope.txt")
-	e.send(key(api.KeyEnter, 0))
-	if !strings.Contains(e.rows()[7], "Cannot open") {
-		t.Errorf("status = %q", e.rows()[7])
-	}
-}
-
 func TestSaveFileShowsDirtyMark(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "f.txt")
 	if err := os.WriteFile(file, []byte("base"), 0o644); err != nil {

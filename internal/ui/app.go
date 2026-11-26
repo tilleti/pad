@@ -3,7 +3,6 @@ package ui
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,6 +26,7 @@ type App struct {
 	menu    *menu            // non-nil while the ≡ menu is open (menu.go)
 	scrW    int              // screen size at the last Draw (0 before the first)
 	scrH    int
+	pick    *picker // non-nil while the Ctrl+O folder picker is open
 	clip    Clipboard
 	cwd     string   // folder Save As and Open start from
 	recent  []string // command IDs last run from the palette, newest first
@@ -76,6 +76,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			act = a.menuKey(ev)
 		} else if a.pal != nil {
 			act = a.paletteKey(ev)
+		} else if a.pick != nil {
+			a.pickerKey(ev)
 		} else if a.prompt != nil {
 			// The submit callback may open a follow-up prompt (a confirm),
 			// which must stay open: only close the prompt that got the key.
@@ -94,6 +96,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			// The menu takes no text.
 		} else if a.pal != nil {
 			a.pal.HandlePaste(ev.Text)
+		} else if a.pick != nil {
+			a.pick.handlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
 		} else {
@@ -172,6 +176,8 @@ func (a *App) Draw(s api.Screen) {
 		a.menu.draw(s, 1)
 	} else if a.pal != nil {
 		a.pal.Draw(s)
+	} else if a.pick != nil {
+		a.pick.draw(s)
 	} else if a.prompt != nil {
 		x := a.prompt.draw(s, w, h-1)
 		s.ShowCursor(x, h-1)
@@ -394,18 +400,6 @@ func (a *App) paletteResult(r palette.Result) Action {
 
 // --- prompts ---
 
-func (a *App) promptOpen() {
-	start := a.cwd
-	if !strings.HasSuffix(start, string(filepath.Separator)) {
-		start += string(filepath.Separator)
-	}
-	a.prompt = newPrompt("Open:", start, true, func(path string) {
-		if _, err := a.WS.OpenFile(path); err != nil {
-			a.WS.Status = "Cannot open: " + err.Error()
-		}
-	})
-}
-
 func (a *App) promptSaveAs() {
 	d := a.WS.ActiveDoc()
 	first := ""
@@ -503,7 +497,7 @@ func appCommands() []Command {
 		{"tab.close", "Tab: Close", on(func(a *App) { a.WS.CloseTab(a.WS.ActiveDoc()) })},
 		{"tab.next", "Tab: Next", on(func(a *App) { a.WS.Next() })},
 		{"tab.prev", "Tab: Previous", on(func(a *App) { a.WS.Prev() })},
-		{"file.open", "File: Open…", on((*App).promptOpen)},
+		{"file.open", "File: Open…", on((*App).openPicker)},
 		{"file.save", "File: Save", on((*App).saveActive)},
 		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
 		{"file.delete", "File: Delete…", on((*App).deleteActiveFile)},

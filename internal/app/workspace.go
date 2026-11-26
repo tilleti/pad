@@ -231,6 +231,9 @@ func (ws *Workspace) OpenFile(path string) (*Doc, error) {
 	if loaded {
 		ws.noteLineEndings(d)
 	}
+	if err == nil {
+		ws.noteOpened(d.Path)
+	}
 	return d, err
 }
 
