@@ -412,6 +412,72 @@ func TestWholePrefixWins(t *testing.T) {
 	}
 }
 
+func TestMultiTokenAND(t *testing.T) {
+	const title = "Meeting notes: kubernetes upgrade"
+	for _, q := range []string{"kub meet", "meet kub", "  kub   meet ", "upg notes", "kub"} {
+		if _, _, ok := Match(q, title); !ok {
+			t.Errorf("Match(%q) should match %q", q, title)
+		}
+	}
+	for _, q := range []string{"kub zzz", "meet docker", "kub zz meet"} {
+		if _, _, ok := Match(q, title); ok {
+			t.Errorf("Match(%q) should not match %q (every token must match)", q, title)
+		}
+	}
+}
+
+func TestMultiTokenOrderIndependent(t *testing.T) {
+	const title = "Meeting notes: kubernetes upgrade"
+	s1, p1, _ := Match("kub meet", title)
+	s2, p2, _ := Match("meet kub", title)
+	if s1 != s2 || !reflect.DeepEqual(p1, p2) {
+		t.Errorf("order changed the result: %d %v vs %d %v", s1, p1, s2, p2)
+	}
+	// Positions are sorted, unique and point at the right runes.
+	want := []int{0, 1, 2, 3, 15, 16, 17}
+	if !reflect.DeepEqual(p1, want) {
+		t.Errorf("positions = %v, want %v", p1, want)
+	}
+}
+
+func TestMultiTokenSumsScores(t *testing.T) {
+	one, _, _ := Match("kub", "x kubernetes upgrade")
+	both, _, _ := Match("kub upg", "x kubernetes upgrade")
+	if both <= one {
+		t.Errorf("two tokens should score more than one: %d vs %d", both, one)
+	}
+}
+
+func TestWholeWordBeatsLongerWord(t *testing.T) {
+	whole, _, _ := Match("auth", "auth flow")
+	long, _, _ := Match("auth", "authentication")
+	if whole <= long {
+		t.Errorf("whole word %d should beat longer word %d", whole, long)
+	}
+	// A whole word later in the title still beats a mid-word hit.
+	later, _, _ := Match("auth", "my auth notes")
+	mid, _, _ := Match("auth", "my oauth notes")
+	if later <= mid {
+		t.Errorf("whole word %d should beat mid-word %d", later, mid)
+	}
+}
+
+func TestWordStartBeatsMidWordAndScattered(t *testing.T) {
+	start, _, _ := Match("kub", "my kubernetes notes")
+	mid, _, _ := Match("kub", "my skubernetes notes")
+	scattered, _, _ := Match("kub", "kind of useful bits")
+	if start <= mid {
+		t.Errorf("word start %d should beat mid-word %d", start, mid)
+	}
+	if start <= scattered {
+		t.Errorf("word start %d should beat scattered %d", start, scattered)
+	}
+	_, pos, _ := Match("ab", "a bold ab")
+	if !reflect.DeepEqual(pos, []int{7, 8}) {
+		t.Errorf("positions = %v, want the contiguous word-start run [7 8]", pos)
+	}
+}
+
 func TestQuietItemsOnlyWhenTyped(t *testing.T) {
 	p := New([]Item{{ID: "a", Title: "Edit: Copy"}, {ID: "q", Title: "Edit: Backspace", Quiet: true}})
 	p.Reset(">")

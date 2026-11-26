@@ -283,17 +283,17 @@ func rank(cands []entry, query string) []entry {
 		})
 		return cut(out)
 	}
-	q := []rune(strings.ToLower(query))
+	q := palette.ParseQuery(query)
 	// The matcher allocates per call, so a big list is scored in parallel
 	// chunks; each worker keeps its own hits and they are joined afterwards.
 	scoreChunk := func(base int, part []entry) []hit {
 		var out []hit
 		for k := range part {
 			e := &part[k]
-			if !subsequence(e.lower, q) {
+			if !subsequences(e.lower, q.Tokens) {
 				continue // cheap pre-check: most candidates fail here
 			}
-			if s, _, ok := palette.Match(query, e.title); ok {
+			if s, _, ok := q.Match(e.title); ok {
 				out = append(out, hit{base + k, s})
 			}
 		}
@@ -356,6 +356,16 @@ func cut(items []entry) []entry {
 		return items[:maxAnywhere]
 	}
 	return items
+}
+
+// subsequences reports whether every token occurs in order in t.
+func subsequences(t []rune, tokens [][]rune) bool {
+	for _, q := range tokens {
+		if !subsequence(t, q) {
+			return false
+		}
+	}
+	return true
 }
 
 // subsequence reports whether q's runes occur in order in t.
