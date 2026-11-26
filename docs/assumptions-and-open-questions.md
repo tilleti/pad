@@ -159,3 +159,12 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 4. Alt+C/W/R/A work only while the bar is open (they are not global keys). The "Aa" indicator is lit for Sensitive only; smart case shows as off. Palette commands cover everything: Find, Replace, Find Next/Previous (with the bar closed they search for the remembered query and select the match), Replace All (with the bar closed it opens the replace field), three toggles.
 5. While the bar is open Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+P, F1, Alt+1..9 and Ctrl+Q still work. Switching tabs closes the bar. The bar is per App; options, query and replacement last for the session.
 6. Replace refuses on a read-only buffer with a status message. Replace All reports "Replaced N" and is one undo step. Matches never span lines (internal/search), so the replacement is one line.
+
+## Label and pin commands chosen in Phase 2 PR "label and pin commands" (not yet confirmed)
+
+1. One toggle command, "Scratch: Toggle Pin" (`scratch.pin`), instead of separate Pin and Unpin commands; the status bar says "Pinned" or "Unpinned". It is palette-only, like Set Label.
+2. The tab bar shows only the pin mark: `▪ title`. A label is not drawn in the tab (tabs are capped at 28 cells and titles matter more); the status bar shows `#label` after the title of the active scratch instead.
+3. Set Label… is prefilled with the current label, Tab completes from existing labels, empty input removes the label. An invalid name is refused with "Labels use a-z, 0-9, - and _, up to 32 characters" and the prompt closes.
+4. A never-written scratch just remembers its label and is created in that folder on first save. Pinning a never-written scratch with text saves it first and then pins it; an empty one says "Nothing to pin yet: type something first".
+5. Both commands save pending text synchronously, then rename with a conflict check. Refusals: "Changed elsewhere; not moved", "A scratch with that name already exists there; not moved", a tab whose text sits in a conflict copy ("Cannot change: this tab's text is in a conflict copy"), a scratch whose file was deleted behind our back ("Scratch file was deleted elsewhere — Ctrl+S to re-save first"). File tabs: "Labels are for scratches" / "Pins are for scratches".
+6. Menu order under Scratch: Set Label…, Toggle Pin, Set Language…, Delete (Move to Trash).

@@ -56,7 +56,7 @@ var menuOrder = []string{
 	"select.all", "select.line",
 	"view.wrap", "view.mouse",
 	"palette.go",
-	"scratch.set-language", "scratch.delete",
+	"scratch.set-label", "scratch.pin", "scratch.set-language", "scratch.delete",
 	"tab.new", "tab.close", "tab.next", "tab.prev",
 }
 
