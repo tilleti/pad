@@ -1,7 +1,9 @@
 package palette
 
 import (
+	"slices"
 	"sort"
+	"strings"
 	"unicode"
 )
 
@@ -14,6 +16,8 @@ const (
 	bonusPrefix      = 12 // matched rune is the first rune of the text (beats word start)
 	penaltyGap       = 1  // per unmatched rune skipped between two matches
 	bonusWholePrefix = 20 // the text starts with the whole query (typing a title from the start)
+	bonusWordPrefix  = 30 // the whole token appears contiguously at the start of a word
+	bonusWholeWord   = 15 // ... and that word ends right after the token ("auth" in "auth flow")
 	maxMatchRunes    = 256
 )
 
@@ -34,16 +38,43 @@ const negInf = -1 << 30
 // Callers break ties on shorter text (see Filter). Only the first 256 runes
 // of text are considered.
 func Match(query, text string) (score int, positions []int, ok bool) {
-	q := lowerRunes(query)
-	if len(q) == 0 {
+	return ParseQuery(query).Match(text)
+}
+
+// Query is a parsed search query: space-separated tokens, all of which must
+// match (see Match). Parse once with ParseQuery and reuse it for every
+// candidate; the zero Query matches everything.
+type Query struct {
+	Tokens [][]rune // lower-cased tokens
+	joined []rune   // the tokens joined by single spaces
+}
+
+// ParseQuery splits s on white space and lower-cases the tokens.
+func ParseQuery(s string) Query {
+	var q Query
+	for _, f := range strings.Fields(s) {
+		q.Tokens = append(q.Tokens, lowerRunes(f))
+	}
+	for i, tok := range q.Tokens {
+		if i > 0 {
+			q.joined = append(q.joined, ' ')
+		}
+		q.joined = append(q.joined, tok...)
+	}
+	return q
+}
+
+// Match scores text against every token. Each token is matched on its own
+// (any order, any place in the text) and the scores add up; one token that
+// does not match rejects the text. positions are the merged, sorted,
+// de-duplicated rune indexes of all tokens' matches.
+func (q Query) Match(text string) (score int, positions []int, ok bool) {
+	if len(q.Tokens) == 0 {
 		return 0, nil, true
 	}
 	t := []rune(text)
 	if len(t) > maxMatchRunes {
 		t = t[:maxMatchRunes]
-	}
-	if len(q) > len(t) {
-		return 0, nil, false
 	}
 	lt := make([]rune, len(t))
 	for i, r := range t {
@@ -57,6 +88,32 @@ func Match(query, text string) (score int, positions []int, ok bool) {
 		case isWordStart(t[j-1], t[j]):
 			bonus[j] = bonusWordStart
 		}
+	}
+	for _, tok := range q.Tokens {
+		s, pos, ok := matchToken(tok, t, lt, bonus)
+		if !ok {
+			return 0, nil, false
+		}
+		score += s
+		positions = append(positions, pos...)
+	}
+	if len(q.Tokens) > 1 {
+		// Typing a multi-word title from its start ("select: line") still
+		// beats the same words found elsewhere in the text.
+		if len(lt) >= len(q.joined) && string(lt[:len(q.joined)]) == string(q.joined) {
+			score += bonusWholePrefix
+		}
+		sort.Ints(positions)
+		positions = slices.Compact(positions)
+	}
+	return score, positions, true
+}
+
+// matchToken is the matcher for one token q (lower-case) against a text given
+// as runes t, lower-cased lt, with the per-rune position bonuses.
+func matchToken(q, t, lt []rune, bonus []int) (score int, positions []int, ok bool) {
+	if len(q) > len(t) {
+		return 0, nil, false
 	}
 
 	// dp[i][j]: best score with q[i] matched at t[j]; from[i][j]: the t index
@@ -110,26 +167,50 @@ func Match(query, text string) (score int, positions []int, ok bool) {
 		positions[i] = j
 		j = from[i][j]
 	}
-	// Typing a title from its start must find it, even when a later word
-	// start scores a little higher for the last rune ("Select: Line" vs
-	// "Select: Line End"): score the plain prefix alignment and prefer it.
-	if string(lt[:m]) == string(q) {
-		ps := bonusWholePrefix
-		for j := 0; j < m; j++ {
-			ps += scoreMatch + bonus[j]
-			if j > 0 {
+	// A token that appears whole at the start of a word beats any scattered
+	// or mid-word alignment: "auth" in "auth flow" or "my auth notes" beats
+	// "a...u...th" and "oauth". Ending at the word's end beats a longer word
+	// ("auth flow" above "authentication"). Starting at the very first rune is
+	// typing a title from its start, so the command palette finds
+	// "Select: Line" before "Select: Line End" (same bonus as before).
+	bestJ, bestWhole := -1, false
+	for j := 0; j+m <= n; j++ {
+		if j > 0 && bonus[j] == 0 || string(lt[j:j+m]) != string(q) {
+			continue
+		}
+		whole := j+m == n || !isAlnum(t[j+m])
+		if bestJ < 0 || whole && !bestWhole {
+			bestJ, bestWhole = j, whole
+		}
+		if whole {
+			break
+		}
+	}
+	if bestJ >= 0 {
+		ps := bonusWordPrefix
+		if bestWhole {
+			ps += bonusWholeWord
+		}
+		if bestJ == 0 {
+			ps += bonusWholePrefix
+		}
+		for i := 0; i < m; i++ {
+			ps += scoreMatch + bonus[bestJ+i]
+			if i > 0 {
 				ps += bonusConsecutive
 			}
 		}
 		if ps >= best {
 			best = ps
 			for i := range positions {
-				positions[i] = i
+				positions[i] = bestJ + i
 			}
 		}
 	}
 	return best, positions, true
 }
+
+func isAlnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 func lowerRunes(s string) []rune {
 	r := []rune(s)
@@ -140,8 +221,8 @@ func lowerRunes(s string) []rune {
 }
 
 func isWordStart(prev, cur rune) bool {
-	if !unicode.IsLetter(prev) && !unicode.IsDigit(prev) {
-		return unicode.IsLetter(cur) || unicode.IsDigit(cur)
+	if !isAlnum(prev) {
+		return isAlnum(cur)
 	}
 	return unicode.IsLower(prev) && unicode.IsUpper(cur)
 }

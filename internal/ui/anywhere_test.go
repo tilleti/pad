@@ -545,10 +545,10 @@ func TestAcceptanceCriterion1(t *testing.T) {
 		titler func() string
 		// Regression guards for the rarest-word policy, set a little under what
 		// the fixed seeds measure (see the log); 0 = report only.
-		minRarest, minUnique float64
+		minRarest, minTop3, minUnique, minTwo, minTwoTop3 float64
 	}{
-		{"large vocabulary", zipfTitler(5), 0.45, 0.75},
-		{"small vocabulary", nil, 0, 0},
+		{"large vocabulary", zipfTitler(5), 0.58, 0.79, 0.90, 0.93, 0.97},
+		{"small vocabulary", nil, 0, 0, 0, 0, 0},
 	}
 	for _, m := range models {
 		t.Run(m.name, func(t *testing.T) {
@@ -562,12 +562,12 @@ func TestAcceptanceCriterion1(t *testing.T) {
 			}
 			e.send(ctrlP())
 			e.refresh()
-			criterion1(t, e, gen, m.minRarest, m.minUnique)
+			criterion1(t, e, gen, m.minRarest, m.minTop3, m.minUnique, m.minTwo, m.minTwoTop3)
 		})
 	}
 }
 
-func criterion1(t *testing.T, e *appEnv, gen []genScratch, minFrac, minUnique float64) {
+func criterion1(t *testing.T, e *appEnv, gen []genScratch, minFrac, minTop3, minUnique, minTwo, minTwoTop3 float64) {
 	any := e.a.any
 	n := len(gen)
 	pop := map[string]int{}
@@ -581,7 +581,7 @@ func criterion1(t *testing.T, e *appEnv, gen []genScratch, minFrac, minUnique fl
 		}
 	}
 	r := rand.New(rand.NewPCG(7, 8))
-	var uniqFrac float64
+	var uniqFrac, top3Frac float64
 	run := func(policy string, pick func([]string) string) float64 {
 		var cases []criterionCase
 		for len(cases) < 300 {
@@ -626,6 +626,7 @@ func criterion1(t *testing.T, e *appEnv, gen []genScratch, minFrac, minUnique fl
 			}
 		}
 		frac := float64(top1) / float64(len(cases))
+		top3Frac = float64(top3) / float64(len(cases))
 		if uniq > 0 {
 			t.Logf("  of which the remembered word is unique to the title: %d cases, %d reached (%.0f%%)", uniq, uniqOK, 100*float64(uniqOK)/float64(uniq))
 			uniqFrac = float64(uniqOK) / float64(uniq)
@@ -653,7 +654,88 @@ func criterion1(t *testing.T, e *appEnv, gen []genScratch, minFrac, minUnique fl
 		return best
 	}
 	frac := run("rarest word", rarest)
+	rarestTop3 := top3Frac
 	run("random content word", func(ws []string) string { return ws[r.IntN(len(ws))] })
+	if rarestTop3 < minTop3 {
+		t.Errorf("only %.0f%% of rarest-word cases in the top 3 after 4 characters, want %.0f%%", 100*rarestTop3, 100*minTop3)
+	}
+
+	// Two remembered words: up to 3 characters of each, a space between
+	// (at most 7 keystrokes). "rarest two" takes the two least common words
+	// of the title; "random two" any two distinct words.
+	twoWords := func(policy string, pick func([]string) (string, string)) (float64, float64) {
+		total, top1, top3, ks := 0, 0, 0, map[int]int{}
+		var misses []string
+		for total < 300 {
+			g := gen[r.IntN(n)]
+			ws := words(g.Title)
+			if len(ws) < 2 {
+				continue
+			}
+			total++
+			a, b := pick(ws)
+			a, b = a[:min(3, len(a))], b[:min(3, len(b))]
+			first, rank := 0, 0
+			for j := 1; j <= len(b); j++ {
+				res := any.results(a + " " + b[:j])
+				for i, it := range res {
+					if it.ID == idScratch+g.Path {
+						if i == 0 && first == 0 {
+							first = len(a) + 1 + j
+						}
+						if j == len(b) {
+							rank = i + 1
+						}
+						break
+					}
+				}
+			}
+			ks[first]++
+			if first > 0 {
+				top1++
+			}
+			if rank >= 1 && rank <= 3 {
+				top3++
+			}
+			if first == 0 && len(misses) < 3 {
+				misses = append(misses, fmt.Sprintf("%q (typed %q, rank %d)", g.Title, a+" "+b, rank))
+			}
+		}
+		t.Logf("%s: %d cases: first result within %d keystrokes %.0f%%, in the top 3 at the end %.0f%%\n  keystrokes needed: 5:%d 6:%d 7:%d never:%d",
+			policy, total, 7, 100*float64(top1)/float64(total), 100*float64(top3)/float64(total), ks[5], ks[6], ks[7], ks[0])
+		if len(misses) > 0 {
+			t.Logf("  sample misses: %s", strings.Join(misses, "; "))
+		}
+		return float64(top1) / float64(total), float64(top3) / float64(total)
+	}
+	rarest2, rarest2Top3 := twoWords("two rarest words", func(ws []string) (string, string) {
+		a, b := ws[0], ws[1]
+		if pop[b] < pop[a] {
+			a, b = b, a
+		}
+		for _, w := range ws[2:] {
+			if pop[w] < pop[a] {
+				a, b = w, a
+			} else if pop[w] < pop[b] {
+				b = w
+			}
+		}
+		return a, b
+	})
+	twoWords("two random words", func(ws []string) (string, string) {
+		i := r.IntN(len(ws))
+		j := r.IntN(len(ws) - 1)
+		if j >= i {
+			j++
+		}
+		return ws[i], ws[j]
+	})
+	if rarest2 < minTwo {
+		t.Errorf("only %.0f%% of two-rarest-word cases reached within 7 keystrokes, want %.0f%%", 100*rarest2, 100*minTwo)
+	}
+	if rarest2Top3 < minTwoTop3 {
+		t.Errorf("only %.0f%% of two-rarest-word cases in the top 3, want %.0f%%", 100*rarest2Top3, 100*minTwoTop3)
+	}
 	if uniqFrac < minUnique {
 		t.Errorf("only %.0f%% of cases with a unique word were reached with <=4 characters, want %.0f%%", 100*uniqFrac, 100*minUnique)
 	}
@@ -717,7 +799,7 @@ func warm(a *App) time.Duration {
 	return d
 }
 
-var perfQueries = []string{"m", "me", "mee", "meet", "inv", "invo", "kube", "mod", "module_0", "pkg1", "ka", "zz", "todo f", "#"}
+var perfQueries = []string{"m", "me", "mee", "meet", "inv", "invo", "kube", "mod", "module_0", "pkg1", "ka", "zz", "todo f", "me inv", "mod 0 pkg", "#"}
 
 func TestGoAnywhere5000Performance(t *testing.T) {
 	if testing.Short() {
@@ -753,7 +835,7 @@ func BenchmarkGoAnywhere5000(b *testing.B) {
 	a := perfFixture(b)
 	warm(a)
 	b.ResetTimer()
-	for _, q := range []string{"m", "me", "meet", "invo", "module_0", "kube"} {
+	for _, q := range []string{"m", "me", "meet", "invo", "module_0", "kube", "me inv"} {
 		b.Run(q, func(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				a.any.results(q)

@@ -146,6 +146,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 5. A conflict copy opens as a plain file (saved in place), not as a scratch: it shares its ID with the scratch it conflicted with, so opening it as a scratch would save over that original.
 6. The current label is the label named like the launch folder's base name (lowercased) when it exists, until the user runs "Project: Set Current Label…"; an empty answer there means "none" and is remembered (not "guess again"). The search folder and the label are remembered per pool in `prefs.json`.
 7. Criterion 1 (Ctrl+P plus at most 4 characters plus Enter) holds when the remembered word identifies the title; four characters cannot separate words that share their first four letters, or a word used by several titles. `TestAcceptanceCriterion1` logs the distribution for two title models.
+8. Matching (Ctrl+P, F1 and the folder picker share it): the query is split on spaces; every token must match the title (AND), each is scored on its own and the scores add, so word order does not matter ("kub meet" finds "Meeting notes: kubernetes upgrade"). A token found whole at the start of a word gets a large bonus, and one that is also a whole word gets a further bonus, so "auth" ranks "auth flow" above "authentication", and either above a mid-word or scattered match. Typing a title from its start still wins (extra bonus; it covers multi-word queries too).
 
 ## Known limits (2026-11-25)
 
