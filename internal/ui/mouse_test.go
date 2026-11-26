@@ -341,11 +341,8 @@ func TestMenuButtonRunsItsCommand(t *testing.T) {
 		t.Fatalf("no ≡ button on the tab bar: %q", e.rows()[0])
 	}
 	e.click(w-2, 0)
-	if e.a.pal == nil {
-		t.Fatal("clicking ≡ did not open the palette")
-	}
-	if !e.a.pal.CommandMode() {
-		t.Error("palette is not in command mode")
+	if e.a.menu == nil {
+		t.Fatal("clicking ≡ did not open the menu")
 	}
 	// The button is not part of any tab.
 	if _, ok := e.a.tabAt(w - 2); ok {

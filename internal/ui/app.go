@@ -24,6 +24,9 @@ type App struct {
 	editors map[*app.Doc]*Editor
 	prompt  *prompt
 	pal     *palette.Palette // non-nil while the palette is open
+	menu    *menu            // non-nil while the ≡ menu is open (menu.go)
+	scrW    int              // screen size at the last Draw (0 before the first)
+	scrH    int
 	clip    Clipboard
 	cwd     string   // folder Save As and Open start from
 	recent  []string // command IDs last run from the palette, newest first
@@ -69,7 +72,9 @@ func (a *App) HandleEvent(ev api.Event) Action {
 	switch ev := ev.(type) {
 	case api.KeyEvent:
 		a.WS.Status = ""
-		if a.pal != nil {
+		if a.menu != nil {
+			act = a.menuKey(ev)
+		} else if a.pal != nil {
 			act = a.paletteKey(ev)
 		} else if a.prompt != nil {
 			// The submit callback may open a follow-up prompt (a confirm),
@@ -85,7 +90,9 @@ func (a *App) HandleEvent(ev api.Event) Action {
 	case api.MouseEvent:
 		act = a.handleMouse(ev)
 	case api.PasteEvent:
-		if a.pal != nil {
+		if a.menu != nil {
+			// The menu takes no text.
+		} else if a.pal != nil {
 			a.pal.HandlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
@@ -146,6 +153,7 @@ const headerRows = 2
 func (a *App) Draw(s api.Screen) {
 	w, h := s.Size()
 	s.Clear()
+	a.scrW, a.scrH = w, h
 	if w <= 0 || h <= headerRows {
 		return
 	}
@@ -160,7 +168,9 @@ func (a *App) Draw(s api.Screen) {
 	}
 	e.drawAt(s, headerRows, w, h-headerRows)
 	a.syncViews()
-	if a.pal != nil {
+	if a.menu != nil {
+		a.menu.draw(s, 1)
+	} else if a.pal != nil {
 		a.pal.Draw(s)
 	} else if a.prompt != nil {
 		x := a.prompt.draw(s, w, h-1)
@@ -487,6 +497,7 @@ func appCommands() []Command {
 	cmds := []Command{
 		{"palette.go", "Palette: Go to Anywhere", on(func(a *App) { a.openPalette("") })},
 		{"palette.commands", "Palette: Show All Commands", on(func(a *App) { a.openPalette(">") })},
+		{"menu.open", "Menu: Open", on((*App).openMenu)},
 		{"view.mouse", "View: Toggle Mouse", on((*App).toggleMouse)},
 		{"tab.new", "Tab: New Scratch", on(func(a *App) { a.WS.NewScratch() })},
 		{"tab.close", "Tab: Close", on(func(a *App) { a.WS.CloseTab(a.WS.ActiveDoc()) })},

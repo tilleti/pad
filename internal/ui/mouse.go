@@ -28,9 +28,8 @@ const (
 	wheelStep   = 3                      // lines (rows when wrapping) per wheel impulse
 	doubleClick = 400 * time.Millisecond // max gap between two clicks of a double-click
 
-	// menuCommand is what the tab bar's ≡ button runs. A later PR switches it
-	// to the menu ("menu.open", D-62).
-	menuCommand = "palette.commands"
+	// menuCommand is what the tab bar's ≡ button runs (D-62).
+	menuCommand = "menu.open"
 	menuWidth   = 3 // cells reserved at the right of the tab bar: " ≡ "
 )
 
@@ -56,6 +55,8 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 		return ActionNone
 	}
 	switch {
+	case a.menu != nil:
+		return a.menuMouse(ev)
 	case a.pal != nil:
 		return a.paletteMouse(ev)
 	case a.prompt != nil:
