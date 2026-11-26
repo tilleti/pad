@@ -16,7 +16,7 @@ A terminal-native editor where **scratch is first-class**. Open it, type, close 
 
 Windows, macOS and Linux, in a terminal (TUI). Go + tcell. Single static binary, no CGO.
 
-## Try it (Phase 1, in development)
+## Try it (Phase 2, in development)
 
 Requires Go 1.27. From the repository root:
 
@@ -49,7 +49,7 @@ The mouse works too: click to place the cursor, drag or Shift+click to select, d
 - **Search: In Pool and Folder…** (palette only) searches every scratch and file under the search folder. Alt+S changes the scope and Enter opens the file at the match. **Search: Show Last Results** brings the list back.
 - **Search: Set Folder…** sets the search folder (default: the folder PAD was launched from).
 - **Scratch: Set Label…** files a scratch under a label (a subfolder of the pool). **Scratch: Toggle Pin** pins it; pinned scratches show ▪ in the tab bar.
-- Replace across files with a preview is coming later in Phase 2.
+- **Search: Replace in Results…** (or Alt+P in the search results) replaces across those files. A preview shows every changed line; untick lines or files with Space, Enter applies, Esc cancels. Files changed since the search are skipped, never overwritten.
 
 Scratches live in `~/Library/Application Support/PAD/pool` on macOS (`$XDG_DATA_HOME/pad/pool` on Linux, `%LocalAppData%\PAD\pool` on Windows); use `--pool <dir>` or `PAD_POOL` for another pool. In VS Code's terminal, turn on `terminal.integrated.macOptionIsMeta` for the Alt keys.
 
