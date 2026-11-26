@@ -459,7 +459,9 @@ func TestSearchFiles5000Performance(t *testing.T) {
 	a := perfSearchApp(t)
 	firstLimit, totalLimit := 200*time.Millisecond, 2*time.Second
 	if raceEnabled {
-		firstLimit, totalLimit = 2*time.Second, 20*time.Second
+		// The race detector slows regexp scanning ~40x and CI runners vary;
+		// the real targets are checked by the normal (non-race) test run.
+		firstLimit, totalLimit = 30*time.Second, 2*time.Minute
 	}
 	for _, q := range []string{"kubernetes", "ipsum dolor sit", "zzqqxx"} {
 		first, total, n := timeSearch(a, q)
