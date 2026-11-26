@@ -22,6 +22,7 @@ type App struct {
 
 	editors map[*app.Doc]*Editor
 	prompt  *prompt
+	find    findState        // the find bar and its remembered options (find.go)
 	pal     *palette.Palette // non-nil while the palette is open
 	menu    *menu            // non-nil while the ≡ menu is open (menu.go)
 	scrW    int              // screen size at the last Draw (0 before the first)
@@ -85,6 +86,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			if p.handleKey(ev) && a.prompt == p {
 				a.prompt = nil
 			}
+		} else if a.find.bar != nil {
+			act = a.findKey(ev)
 		} else {
 			e := a.active()
 			act = e.HandleKey(ev)
@@ -100,6 +103,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.pick.handlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
+		} else if a.find.bar != nil {
+			a.find.bar.paste(ev.Text)
 		} else {
 			a.active().HandlePaste(ev.Text)
 		}
@@ -112,6 +117,7 @@ func (a *App) HandleEvent(ev api.Event) Action {
 	}
 	a.WS.Tick()
 	a.dropClosedEditors()
+	a.findSync()
 	return act
 }
 
@@ -170,8 +176,10 @@ func (a *App) Draw(s api.Screen) {
 	if !e.wrapToggled {
 		e.Wrap = wrapByDefault(d)
 	}
+	a.findPrepare(e, h)
 	e.drawAt(s, headerRows, w, h-headerRows)
 	a.syncViews()
+	a.findDraw(s, w, h)
 	if a.menu != nil {
 		a.menu.draw(s, 1)
 	} else if a.pal != nil {

@@ -124,11 +124,13 @@ type Style uint8
 
 // Styles.
 const (
-	StyleDefault   Style = iota
-	StyleReverse         // selection
-	StyleDim             // status bar
-	StyleTab             // inactive tab: grey background
-	StyleTabActive       // active tab: bold, editor background
+	StyleDefault      Style = iota
+	StyleReverse            // selection
+	StyleDim                // status bar
+	StyleTab                // inactive tab: grey background
+	StyleTabActive          // active tab: bold, editor background
+	StyleMatch              // a find match
+	StyleMatchCurrent       // the current find match
 )
 
 // Screen is the surface the UI draws on and reads events from.
