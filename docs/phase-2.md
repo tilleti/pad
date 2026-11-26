@@ -1,6 +1,6 @@
 # Phase 2 spec: find anything
 
-Status: **draft 2026-11-25.** Labels, pins and the menu are confirmed (D-60 to D-62); the other proposals (P2-n) await owner approval of the spec. Roadmap reference: `docs/roadmap.md` (Phase 2).
+Status: **approved 2026-11-25** (D-60 to D-63). Roadmap reference: `docs/roadmap.md` (Phase 2). `docs/decisions.md` is authoritative.
 
 ## Goal
 
