@@ -22,7 +22,11 @@ type prompt struct {
 	hint     string // candidate names after an ambiguous Tab
 	complete bool   // Tab completes file names
 	confirm  bool   // yes/no question: one key answers it
-	submit   func(text string)
+	// completer, when set, replaces path completion for Tab: it returns the
+	// completed text and the candidates that matched.
+	completer  func(text string) (string, []string)
+	allowEmpty bool // Enter on empty text submits "" instead of cancelling
+	submit     func(text string)
 }
 
 // newConfirm returns a yes/no prompt showing question (e.g. "Delete x? (y/N)").
@@ -99,7 +103,7 @@ func (p *prompt) handleKey(ev api.KeyEvent) (done bool) {
 		return true
 	case ev.Key == api.KeyEnter:
 		text := strings.TrimSpace(string(p.text))
-		if text == "" {
+		if text == "" && !p.allowEmpty {
 			return true
 		}
 		p.submit(text)
@@ -127,12 +131,16 @@ func (p *prompt) handleKey(ev api.KeyEvent) (done bool) {
 		p.deleteRange(p.pos-1, p.pos)
 	case ev.Key == api.KeyDelete:
 		p.deleteRange(p.pos, p.pos+1)
-	case ev.Key == api.KeyTab && p.complete:
+	case ev.Key == api.KeyTab && (p.complete || p.completer != nil):
 		// Completion works on the whole text, so it only runs at the end.
 		if p.pos != len(p.text) {
 			break
 		}
-		done, names := app.Complete(string(p.text))
+		complete := app.Complete
+		if p.completer != nil {
+			complete = p.completer
+		}
+		done, names := complete(string(p.text))
 		p.text = []rune(done)
 		p.pos = len(p.text)
 		p.hint = ""

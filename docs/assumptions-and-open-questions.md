@@ -137,6 +137,16 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 6. An unreadable folder shows "Cannot read folder: ..." in the footer and still lists `..`. On Windows going up from a drive root shows the drive list (A: to Z: probed with `os.Stat`).
 7. The wheel moves the selection (like the palette); a click on a row selects and accepts it; a click outside the box closes it.
 
+## Go anywhere: sources and ranking (Phase 2 work item 5, not yet confirmed)
+
+1. Listings are cached in memory and built off the UI goroutine: the pool list refreshes every time Ctrl+P opens and on focus gain (only files whose mtime or size changed are re-read for their title); the folder list is built on first Ctrl+P use, when the search folder changes and on focus gain once Ctrl+P was used. No fsnotify watcher on the pool: Ctrl+P always refreshes on open, which already covers the workspace's own creates, saves, renames and deletes.
+2. Folder listing skips dot-files and dot-folders, `node_modules`, `vendor`, `target`, `dist`, `build`, files over 1 MiB, and never follows symlinked folders (a symlink to a file is listed). Binary files are not detected for listing (a NUL check would open every file); a listed binary opens read-only. Capped at 20 000 files; a "(file list truncated…)" row ends the results then. Paths are shown with `/` on every OS.
+3. Ranking: fuzzy score first, then bucket (open tab, pinned, current-label scratch, other scratch, file), then newer mtime, then list order. Empty query: tabs, pinned, scratches newest first, then files in path order; at most 200 rows are handed to the palette. A scratch or file that is open in a tab is listed once, as the tab.
+4. `#label ` filters scratches to that label and hides files; until the space is typed, any label starting with the text counts. `:N` goes to line N of the active tab (past the end goes to the last line). `>` stays command mode.
+5. A conflict copy opens as a plain file (saved in place), not as a scratch: it shares its ID with the scratch it conflicted with, so opening it as a scratch would save over that original.
+6. The current label is the label named like the launch folder's base name (lowercased) when it exists, until the user runs "Project: Set Current Label…"; an empty answer there means "none" and is remembered (not "guess again"). The search folder and the label are remembered per pool in `prefs.json`.
+7. Criterion 1 (Ctrl+P plus at most 4 characters plus Enter) holds when the remembered word identifies the title; four characters cannot separate words that share their first four letters, or a word used by several titles. `TestAcceptanceCriterion1` logs the distribution for two title models.
+
 ## Known limits (2026-11-25)
 
 1. The conflict check (D-44) treats a file with the same mtime and size as unchanged without hashing. A same-size external edit within one filesystem clock tick (a few ms on Linux ext4) of PAD's last read or write is not detected. Rare in practice; revisit for real-file autosave in Phase 3 (option: always compare the hash before writing).

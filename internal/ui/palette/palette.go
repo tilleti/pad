@@ -87,6 +87,24 @@ func (p *Palette) AddProvider(f Provider) {
 	p.refresh()
 }
 
+// SetProviders replaces every go-anywhere source, the built-in open-tabs list
+// included, with fs. A caller that ranks tabs, scratches and files as one list
+// (Phase 2) registers a single provider this way.
+func (p *Palette) SetProviders(fs ...Provider) {
+	p.providers = fs
+	p.refresh()
+}
+
+// Update re-runs the current query after the data behind a provider changed
+// (a background listing finished), keeping the selection where it was.
+func (p *Palette) Update() {
+	sel, top := p.sel, p.top
+	p.refresh()
+	if sel < len(p.results) {
+		p.sel, p.top = sel, top
+	}
+}
+
 // Reset sets the query ("" or ">" to open straight into commands) and
 // selects the first result.
 func (p *Palette) Reset(query string) {

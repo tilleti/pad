@@ -205,7 +205,11 @@ func parseName(name string) (id, ext string, pinned, conflict, ok bool) {
 }
 
 // describe builds a Scratch for file name in folder label ("" = root).
-func (p *Pool) describe(label, name string, fi fs.FileInfo) (Scratch, bool) {
+//
+// reuse, when not nil, is asked for the title of a file already known at this
+// path with this modification time and size; a true answer skips reading the
+// file (the listing cache uses it so that only changed files are re-read).
+func (p *Pool) describe(label, name string, fi fs.FileInfo, reuse TitleReuse) (Scratch, bool) {
 	id, ext, pinned, conflict, ok := parseName(name)
 	if !ok || !fi.Mode().IsRegular() {
 		return Scratch{}, false
@@ -213,6 +217,12 @@ func (p *Pool) describe(label, name string, fi fs.FileInfo) (Scratch, bool) {
 	s := Scratch{ID: id, Ext: ext, Path: filepath.Join(p.root, label, name), ModTime: fi.ModTime(), Size: fi.Size(),
 		Conflict: conflict, Label: label, Pinned: pinned}
 	s.Title = emptyTitle
+	if reuse != nil {
+		if t, ok := reuse(s.Path, s.ModTime, s.Size); ok {
+			s.Title = t
+			return s, true
+		}
+	}
 	if f, err := os.Open(s.Path); err == nil {
 		buf := make([]byte, titleBytes)
 		n, _ := io.ReadFull(f, buf)
@@ -254,7 +264,14 @@ func (p *Pool) scanDirs() ([]string, error) {
 // files whose names are not <id>[.pin]<ext> are skipped. If the same ID
 // exists in two places (a sync accident) both are listed, ordered root first,
 // then by path.
-func (p *Pool) List() ([]Scratch, error) {
+func (p *Pool) List() ([]Scratch, error) { return p.ListReuse(nil) }
+
+// TitleReuse returns a known title for the file at path, if its modification
+// time and size are those the title was read at.
+type TitleReuse func(path string, mod time.Time, size int64) (title string, ok bool)
+
+// ListReuse is List, but a file whose title reuse already knows is not opened.
+func (p *Pool) ListReuse(reuse TitleReuse) ([]Scratch, error) {
 	dirs, err := p.scanDirs()
 	if err != nil {
 		return nil, err
@@ -276,7 +293,7 @@ func (p *Pool) List() ([]Scratch, error) {
 			if err != nil {
 				continue // vanished between ReadDir and Info
 			}
-			if s, ok := p.describe(label, e.Name(), fi); ok {
+			if s, ok := p.describe(label, e.Name(), fi, reuse); ok {
 				out = append(out, s)
 			}
 		}
@@ -324,7 +341,7 @@ func (p *Pool) Get(id string) (Scratch, error) {
 			if err != nil {
 				continue
 			}
-			if s, ok := p.describe(label, e.Name(), fi); ok && !s.Conflict && s.ID == id {
+			if s, ok := p.describe(label, e.Name(), fi, nil); ok && !s.Conflict && s.ID == id {
 				return s, nil
 			}
 		}
