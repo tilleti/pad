@@ -60,6 +60,7 @@ type Workspace struct {
 	sess     sessionState
 	prefs    prefsData    // local preferences, see prefs.go
 	listing  listingState // Ctrl+P lists, see listing.go
+	searches searchLife   // running file searches, see search.go
 }
 
 // Start opens the pool, takes the instance lock and builds the workspace: the
@@ -772,6 +773,7 @@ func (ws *Workspace) Settle() {
 // Flush writes everything that is unsaved, synchronously: the final save on
 // quit (D-42). It does not release the instance lock; see Shutdown.
 func (ws *Workspace) Flush() {
+	ws.cancelSearches()
 	ws.Observe()
 	ws.Drain()
 	for _, d := range ws.docs {

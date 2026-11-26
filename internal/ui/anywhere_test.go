@@ -802,9 +802,7 @@ func warm(a *App) time.Duration {
 var perfQueries = []string{"m", "me", "mee", "meet", "inv", "invo", "kube", "mod", "module_0", "pkg1", "ka", "zz", "todo f", "me inv", "mod 0 pkg", "#"}
 
 func TestGoAnywhere5000Performance(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds 25 000 files")
-	}
+	perfOnly(t)
 	a := perfFixture(t)
 	cold := warm(a)
 	files, _, trunc := a.WS.Files()
