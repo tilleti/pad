@@ -25,10 +25,10 @@ Workflow: each work item is a small PR into `phase-1`, merged by the agent once 
 | 14 | Dogfood fix: "Scratch: Delete" to trash (D-47) | Merged (#14) |
 | 15 | Dogfood fix: soft word wrap (D-46) | Merged (#15) |
 | 16 | Dogfood fix: shorter palette list, recent commands first (D-48) | Merged (#16) |
-| 17 | Owner review: confirm prompts (Save As overwrite, re-save deleted scratch, File: Delete) (D-52, D-55, D-57) | In progress |
-| 18 | Owner review: notice for mixed line endings (D-51) | In progress |
+| 17 | Owner review: confirm prompts (Save As overwrite, re-save deleted scratch, File: Delete) (D-52, D-55, D-57) | Merged (#19) |
+| 18 | Owner review: notice for mixed line endings (D-51) | Merged (#18) |
 
-**Phase 1 is feature-complete (2026-11-23).** First dogfooding round (Windows Terminal, work laptop) produced D-45 to D-50; items 13-16 are the resulting fixes. All acceptance criteria 1-6 are covered by tests in CI on Windows, macOS and Ubuntu. Criterion 7: the owner dogfooded extensively on Windows (2026-11-25) with no further feedback, and confirmed the implementation choices as D-51 to D-59 with small changes (items 17-18). After those merge, `phase-1` merges to `main`. Phase 2 spec draft: `docs/phase-2.md` (D-60 to D-62 confirmed). Try it: see README "Try it".
+**Phase 1 is feature-complete (2026-11-23).** First dogfooding round (Windows Terminal, work laptop) produced D-45 to D-50; items 13-16 are the resulting fixes. All acceptance criteria 1-6 are covered by tests in CI on Windows, macOS and Ubuntu. Criterion 7: the owner dogfooded extensively on Windows (2026-11-25) with no further feedback, and confirmed the implementation choices as D-51 to D-59 with small changes (items 17-18, merged). **Phase 1 is done**; `phase-1` merges to `main` and Phase 2 starts on branch `phase-2`. Phase 2 spec draft: `docs/phase-2.md` (D-60 to D-62 confirmed). Try it: see README "Try it".
 
 Bugs found and fixed in review: autosave after a conflict would have overwritten the external version (invariant 3); macOS `/var` symlink broke session restore on first run; autosave timers never fired with a real clock; Windows needed POSIX-semantics rename and lock-region tweaks.
 
@@ -44,6 +44,8 @@ Behavior choices made during implementation and awaiting owner confirmation are 
 - **tcell v3 quirks:** Ctrl+letter arrives as `KeyCtrlX` in legacy mode but as rune + `ModCtrl` in enhanced mode; Shift+Tab is `KeyBacktab` vs Tab + Shift likewise; kitty protocol sends key-release events (`Pressed()==false`) to ignore.
 
 ## Next steps
+
+0. Phase 2 (`docs/phase-2.md`, approved as D-63; Ctrl+O picker D-64) on branch `phase-2`. Coding agents commit locally in their worktrees; the main session reviews, pushes and opens the PRs (pushing is blocked inside agent worktrees).
 
 1. Owner: dogfood PAD for about a week on the Mac (criterion 7), in Ghostty, VS Code and Terminal.app. Note anything odd.
 2. Owner: confirm or change the implementation choices in `docs/assumptions-and-open-questions.md` (buffer, pool, editor, clipboard, app, wiring, delete scratch, word wrap, palette sections).

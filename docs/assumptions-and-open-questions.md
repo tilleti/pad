@@ -126,3 +126,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 1. The full command list (F1, or Ctrl+P then `>`) leaves out "quiet" commands: plain cursor moves, Backspace/Delete/Newline/Insert Tab, Go to Tab N (go-anywhere already lists tabs) and "Show All Commands" itself. Typing finds them as before, so every action stays reachable (invariant 6). Selection commands stay listed because Terminal.app cannot send some Shift keys.
 2. The last 5 commands run from the palette come first, newest first (a quiet one too, while it is recent). The rest is sorted by title, so categories group together. The recent list is per run, not saved.
 3. Matching: a title that starts with the whole query gets a bonus, so typing a title from its start always finds it first ("Select: Line" before "Select: Line End").
+
+## Known limits (2026-11-25)
+
+1. The conflict check (D-44) treats a file with the same mtime and size as unchanged without hashing. A same-size external edit within one filesystem clock tick (a few ms on Linux ext4) of PAD's last read or write is not detected. Rare in practice; revisit for real-file autosave in Phase 3 (option: always compare the hash before writing).
