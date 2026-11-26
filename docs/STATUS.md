@@ -1,6 +1,6 @@
 # Project status and handoff
 
-Last updated: 2026-11-23. Read this first when resuming; then `docs/decisions.md` and `docs/phase-1.md`.
+Last updated: 2026-11-25. Read this first when resuming; then `docs/decisions.md` and `docs/phase-1.md`.
 
 ## Where we are
 
@@ -24,9 +24,11 @@ Workflow: each work item is a small PR into `phase-1`, merged by the agent once 
 | 13 | Dogfood fix: tab styling and gap under the tab bar (D-45) | Merged (#13) |
 | 14 | Dogfood fix: "Scratch: Delete" to trash (D-47) | Merged (#14) |
 | 15 | Dogfood fix: soft word wrap (D-46) | Merged (#15) |
-| 16 | Dogfood fix: shorter palette list, recent commands first (D-48) | #16 |
+| 16 | Dogfood fix: shorter palette list, recent commands first (D-48) | Merged (#16) |
+| 17 | Owner review: confirm prompts (Save As overwrite, re-save deleted scratch, File: Delete) (D-52, D-55, D-57) | In progress |
+| 18 | Owner review: notice for mixed line endings (D-51) | In progress |
 
-**Phase 1 is feature-complete (2026-11-23).** First dogfooding round (Windows Terminal, work laptop) produced D-45 to D-50; items 13-16 are the resulting fixes. All acceptance criteria 1-6 are covered by tests in CI on Windows, macOS and Ubuntu. Criterion 7 (a week of owner dogfooding) remains. Try it: see README "Try it".
+**Phase 1 is feature-complete (2026-11-23).** First dogfooding round (Windows Terminal, work laptop) produced D-45 to D-50; items 13-16 are the resulting fixes. All acceptance criteria 1-6 are covered by tests in CI on Windows, macOS and Ubuntu. Criterion 7: the owner dogfooded extensively on Windows (2026-11-25) with no further feedback, and confirmed the implementation choices as D-51 to D-59 with small changes (items 17-18). After those merge, `phase-1` merges to `main`. Phase 2 spec draft: `docs/phase-2.md` (D-60 to D-62 confirmed). Try it: see README "Try it".
 
 Bugs found and fixed in review: autosave after a conflict would have overwritten the external version (invariant 3); macOS `/var` symlink broke session restore on first run; autosave timers never fired with a real clock; Windows needed POSIX-semantics rename and lock-region tweaks.
 
