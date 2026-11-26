@@ -25,7 +25,7 @@ These came from the first AI-generated doc set. Treat them as ideas to confirm, 
 
 - ID format for scratches (random or timestamp-based, for example a ULID)
 - Default pool and state directories per OS (stdlib has no "data dir" helper; follow XDG on Linux, Application Support on macOS, LocalAppData on Windows)
-- How a project label is stored: subfolder of the pool, or a tag in the filename
+- ~~How a project label is stored~~: decided, a subfolder of the pool (D-60)
 - Caps for local history (count, age, size per buffer)
 - Whether and when to add the SQLite full-text index
 - Which languages get LSP first
@@ -36,13 +36,13 @@ These came from the first AI-generated doc set. Treat them as ideas to confirm, 
 
 Confirmed as D-32 to D-44 in `decisions.md`. This settles, from the list above: scratch ID format, pool and state folders, first-instance detection, clipboard approach. Still open from that list: project label storage, local history caps, SQLite index timing, first LSP languages.
 
-## Buffer behavior chosen in Phase 1 PR "internal/buffer" (2026-11-22, not yet confirmed)
+## Buffer behavior chosen in Phase 1 PR "internal/buffer" (confirmed 2026-11-25 as D-51)
 
 Implementation choices inside D-38/D-39 that the owner may want to change:
 
 1. One cursor per buffer; movement functions return a new cursor and the UI applies it. Moving the cursor ends the current undo group.
 2. A trailing newline is shown as a final empty line ("a\n" has 2 lines), and a file without one stays without one.
-3. Files with **mixed** line endings are saved with the ending of their first line break (all lines normalized). Pure LF or pure CRLF files round-trip byte for byte.
+3. Files with **mixed** line endings are saved with the ending of their first line break (all lines normalized), and opening one shows a one-time status message saying so (D-51). Pure LF or pure CRLF files round-trip byte for byte.
 4. Typed or pasted text: CRLF and lone CR become line breaks; invalid UTF-8 in pasted text becomes U+FFFD.
 5. Undo groups: typing runs end at a space or newline ("hello world" undoes in two steps); a pause over 1 s also ends a group; pastes and multi-character deletes are one step each; undoing back to the saved state makes the buffer clean again.
 6. Up on the first line goes to the start of the document; Down on the last line goes to the end.
@@ -50,14 +50,14 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 8. Left/Right with a selection collapses to the selection's edge.
 9. "Select line" includes the line break, except on the last line.
 
-## Pool behavior chosen in Phase 1 PR "internal/pool" (2026-11-22, not yet confirmed)
+## Pool behavior chosen in Phase 1 PR "internal/pool" (confirmed 2026-11-25 as D-52; item 3 changed)
 
 1. Scratch extensions: one dot, then letters, digits, `_`, `-` or `+`, at most 16 characters (`.tar.gz` is rejected).
 2. Deleting a scratch moves it to `pool/trash/`; a name clash there becomes `<id>.dup2<ext>`, never an overwrite.
-3. Save As refuses (writes nothing) if the destination already exists, rather than leaving a conflict copy in the user's folder.
+3. ~~Save As refuses if the destination already exists.~~ Changed (D-52): Save As asks "Overwrite? (y/N)"; it refuses if the destination changed after asking or is open in another tab.
 4. Conflict copies in the pool are listed alongside scratches, flagged as conflicts.
 
-## Editor behavior chosen in Phase 1 PR "editor view" (2026-11-22, not yet confirmed)
+## Editor behavior chosen in Phase 1 PR "editor view" (confirmed 2026-11-25 as D-53)
 
 1. Ctrl+Left/Right move by word where the terminal sends them; Alt+b / Alt+f (what macOS terminals send for Alt+Left/Right) also move by word. Alt+Up/Down are left free for later.
 2. Home is "smart" (first non-space, then column 1); Ctrl+Home / Ctrl+End go to the start / end of the document.
@@ -65,26 +65,26 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 4. The status bar shows the 1-based display column, and a "•" only when there are unsaved changes.
 5. Pasted text is inserted as typed text: line breaks normalized, tabs kept, one undo step.
 
-## Clipboard behavior chosen in Phase 1 PR "clipboard backend" (2026-11-22, not yet confirmed)
+## Clipboard behavior chosen in Phase 1 PR "clipboard backend" (confirmed 2026-11-25 as D-54)
 
 1. Over SSH, native tools are skipped (they would reach the remote machine's clipboard); PAD uses OSC 52 for copy and its internal copy for paste. Paste from your local terminal (Cmd+V) still works.
 2. When a native tool works, PAD does not also send OSC 52.
 3. If reading the system clipboard fails, paste falls back to the last text copied inside PAD.
 4. OSC 52 read (asking the terminal for its clipboard) is not used yet.
 
-## App behavior chosen in Phase 1 PR "scratches and tabs" (2026-11-23, not yet confirmed)
+## App behavior chosen in Phase 1 PR "scratches and tabs" (confirmed 2026-11-25 as D-55; items 4 and 7 changed, item 9 dropped)
 
 1. A new scratch tab is an unsaved-empty buffer: no pool file exists until the user types. An empty never-saved scratch leaves nothing behind when closed, and is left out of the session.
 2. Autosave runs 750 ms after the last edit and at most 5 s after the first unsaved edit; it also runs on tab switch, terminal focus loss, tab close and quit. Disk writes run off the UI goroutine.
 3. After a conflict (the scratch or file changed on disk), the tab never writes the original again. A scratch's text moves to a new scratch (the conflict copy is removed once the new file reads back equal; if that fails the copy is kept and autosave stops for the tab). A real file's tab retargets to the conflict copy beside it. The other version stays untouched as its own scratch or file.
-4. A scratch whose file was deleted elsewhere stops autosaving, shows "[deleted on disk]", and is written again by Ctrl+S, tab close or quit (pool.Restore), so no text is lost.
+4. A scratch whose file was deleted elsewhere stops autosaving, shows "[deleted on disk]", and is written again by Ctrl+S after a "(y/N)" confirmation (D-55), or without asking on tab close or quit (pool.Restore), so no text is lost.
 5. Real files are not autosaved in Phase 1 (D-23 is Phase 3). A dirty real file gets a recovery copy in `<state>/recovery/<sha256(path)[:16]>.json`, holding the text and the stamp of the file it was based on. Recovery copies are restored only by the first instance at startup. Closing a dirty file tab keeps its copy, so the file comes back as a dirty tab next launch.
 6. Session writes happen at once when the tab set changes and 1 s after a cursor or scroll change. Scroll position is stored; tabs for scratches never written are not.
-7. Save As and Open prompts are one-line, edit at the end only (type, Backspace, Ctrl+U to clear, Tab completes, Enter, Esc). Save As to an existing path is refused. Opening a file that does not exist is an error, not a new file.
+7. Save As and Open prompts are one-line, edit at the end only (Phase 2 adds full line editing, D-55) (type, Backspace, Ctrl+U to clear, Tab completes, Enter, Esc). Save As to an existing path is refused. Opening a file that does not exist is an error, not a new file.
 8. `pad <file> ...` opens each file in a tab after the restored session (or after a blank scratch in a second instance) and activates the last one.
-9. Palette-only commands (Next/Previous tab, Save As) have no key yet and are reachable only through `App.RunCommand` until the palette PR.
+9. ~~Palette-only commands have no key yet and are reachable only through `App.RunCommand` until the palette PR.~~ Obsolete; dropped (D-55).
 
-## Wiring: palette and clipboard (2026-11-23, not yet confirmed)
+## Wiring: palette and clipboard (confirmed 2026-11-25 as D-56)
 
 1. Copy and Cut with no selection act on the current line including its line break (on the last line, without one). An empty line copies nothing. Cut is one undo step; on a read-only tab Cut only copies.
 2. Paste (Ctrl+V) reads the clipboard and inserts it exactly like a terminal paste event: one undo step, line breaks normalized. A failed read shows "Cannot paste: ..." in the status bar.
@@ -101,27 +101,27 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 
 1. **Release channels:** the license is decided (MIT, D-29). Still open: whether and where to publish binaries (GitHub releases, winget, Homebrew tap, Scoop).
 2. **Which Linux terminals, other Windows terminals and Windows versions to support.** macOS is decided (D-31); Windows Terminal is supported (D-50). tcell v3 needs Windows 10 build 1703 or newer; POSIX-semantics rename needs 1607+ (spike 2).
-3. ~~**Mouse support:**~~ decided (D-48); menu bar to be decided in the Phase 2 spec.
+3. ~~**Mouse support:**~~ decided (D-48); menu: `≡` dropdown, no permanent row (D-62).
 4. **Theme and colors:** how many themes, light and dark.
 5. **Optional `pad` CLI** (`pad new`, `pad ls`, `pad search`) over the same pool: include in Phase 0 or 1?
 6. **First LSP languages.**
 7. **Self-update and telemetry:** assumed none; confirm.
 8. **Per-pool settings:** which settings (retention, sync, default promote folder) are per pool versus global.
 
-## Delete scratch (2026-11-23, not yet confirmed)
+## Delete scratch (confirmed 2026-11-25 as D-57; real files can now be deleted with confirmation)
 
 1. "Scratch: Delete (Move to Trash)" (`scratch.delete`) is palette-only, with no confirmation: nothing is erased, the file goes to `pool/trash/`. The tab's latest text is written first, so the trash copy matches what the tab showed.
 2. A never-written empty scratch just closes. If the scratch's file vanished elsewhere, its text is written back and then trashed.
-3. A tab whose text sits in a conflict copy refuses to delete (its ID names the other version). On a file tab the command does nothing but say so: PAD never deletes real files.
+3. A tab whose text sits in a conflict copy refuses to delete (its ID names the other version). On a file tab the command does nothing but say so; real files are deleted with "File: Delete…" after confirmation (D-57).
 
-## Word wrap (2026-11-23, not yet confirmed)
+## Word wrap (confirmed 2026-11-25 as D-58)
 
 1. Wraps by default: `.txt`, `.md`, `.markdown` and files with no extension. Re-checked on every draw, so Set Language and Save As change it, until the user runs "View: Toggle Word Wrap" (`view.wrap`, palette-only) on that tab; from then on the tab keeps the user's choice. The choice is not saved in the session.
 2. A row breaks after the last space that fits; a longer word is split between characters. Spaces at a break hang at the end of the row and are not drawn; a cursor among them shows at the last column.
 3. Up/Down and PgUp/PgDn move by screen row and keep the column the run of moves started from. Home, End, Smart Home and selection commands still work on the whole line.
 4. Tabs in a wrapped row expand from the start of that row.
 
-## Palette cleanup (2026-11-23, not yet confirmed)
+## Palette cleanup (confirmed 2026-11-25 as D-59)
 
 1. The full command list (F1, or Ctrl+P then `>`) leaves out "quiet" commands: plain cursor moves, Backspace/Delete/Newline/Insert Tab, Go to Tab N (go-anywhere already lists tabs) and "Show All Commands" itself. Typing finds them as before, so every action stays reachable (invariant 6). Selection commands stay listed because Terminal.app cannot send some Shift keys.
 2. The last 5 commands run from the palette come first, newest first (a quiet one too, while it is recent). The rest is sorted by title, so categories group together. The recent list is per run, not saved.
