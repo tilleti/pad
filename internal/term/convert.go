@@ -15,6 +15,11 @@ type converter struct {
 	inPaste bool
 	paste   strings.Builder
 	skipLF  bool // the previous pasted key was Enter; swallow a following Ctrl+J (CRLF)
+
+	// Mouse: tcell reports which buttons are down, not presses and releases,
+	// so the previous state is kept to tell them apart.
+	btn    api.MouseButton
+	mx, my int
 }
 
 // convert returns the PAD event for ev, or nil if there is none (release
@@ -38,6 +43,8 @@ func (c *converter) convert(ev tcell.Event) api.Event {
 	case *tcell.EventResize:
 		w, h := ev.Size()
 		return api.ResizeEvent{W: w, H: h}
+	case *tcell.EventMouse:
+		return c.mouse(ev)
 	case *tcell.EventKey:
 		if !ev.Pressed() {
 			return nil // key release (kitty / Win32 keyboard protocols)
@@ -145,4 +152,53 @@ var namedKeys = map[tcell.Key]api.Key{
 	tcell.KeyEnd:        api.KeyEnd,
 	tcell.KeyPgUp:       api.KeyPgUp,
 	tcell.KeyPgDn:       api.KeyPgDn,
+}
+
+// mouse derives PAD's press / drag / release from tcell's button state:
+//   - a wheel bit is one impulse (a press; there is never a release);
+//   - no button -> a button is a press; the same button at a new cell is a
+//     drag (same cell: nothing); a different button is a new press;
+//   - a button -> no button is a release of the button that was down;
+//   - no button and none before is plain motion, which PAD ignores.
+//
+// Only Left, Middle and Right are named; Button2 is the right button and
+// Button3 the middle one, as in tcell.
+func (c *converter) mouse(ev *tcell.EventMouse) api.Event {
+	x, y := ev.Position()
+	mods := convertMods(ev.Modifiers() & modMask)
+	m := ev.Buttons()
+	out := api.MouseEvent{X: x, Y: y, Mods: mods}
+	switch {
+	case m&tcell.WheelUp != 0:
+		out.Button = api.MouseWheelUp
+		return out
+	case m&tcell.WheelDown != 0:
+		out.Button = api.MouseWheelDown
+		return out
+	}
+	var b api.MouseButton
+	switch {
+	case m&tcell.Button1 != 0:
+		b = api.MouseLeft
+	case m&tcell.Button3 != 0:
+		b = api.MouseMiddle
+	case m&tcell.Button2 != 0:
+		b = api.MouseRight
+	}
+	prev, px, py := c.btn, c.mx, c.my
+	c.btn, c.mx, c.my = b, x, y
+	out.Button = b
+	switch {
+	case b == api.MouseNone && prev == api.MouseNone:
+		return nil
+	case b == api.MouseNone:
+		out.Button, out.Kind = prev, api.MouseRelease
+	case b != prev:
+		out.Kind = api.MousePress
+	case x == px && y == py:
+		return nil // repeated report of the same cell
+	default:
+		out.Kind = api.MouseDrag
+	}
+	return out
 }

@@ -58,6 +58,7 @@ type Workspace struct {
 	results  chan func()
 	inflight int
 	sess     sessionState
+	mouseOff bool // local preference, see prefs.go
 }
 
 // Start opens the pool, takes the instance lock and builds the workspace: the
@@ -84,6 +85,7 @@ func Start(opt StartOptions) (*Workspace, error) {
 		pool: p, stateDir: sd, lock: lock, first: first, clock: clock,
 		results: make(chan func(), 64),
 	}
+	ws.loadPrefs()
 	if first {
 		ws.restoreSession()
 		ws.restoreRecovery()

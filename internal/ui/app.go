@@ -28,6 +28,13 @@ type App struct {
 	cwd     string   // folder Save As and Open start from
 	recent  []string // command IDs last run from the palette, newest first
 
+	// Mouse state (mouse.go). tabHits and menuX0 are the tab bar's layout as
+	// of the last Draw; menuX0 is 0 when the ≡ button is not drawn.
+	tabHits      []tabHit
+	menuX0       int
+	click        lastClick
+	mouseApplied bool // whether the screen's mouse reporting is on (it starts off)
+
 	// RevealFolder shows a folder in the OS file manager (a field so tests
 	// do not open Finder).
 	RevealFolder func(dir string)
@@ -75,6 +82,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			e := a.active()
 			act = e.HandleKey(ev)
 		}
+	case api.MouseEvent:
+		act = a.handleMouse(ev)
 	case api.PasteEvent:
 		if a.pal != nil {
 			a.pal.HandlePaste(ev.Text)
@@ -193,6 +202,17 @@ const maxTabCells = 28
 //	  alpha │ beta │ gamma
 //	────────┘      └────────
 func (a *App) drawTabs(s api.Screen, w int) {
+	// The rightmost cells hold the ≡ button (D-62) when there is room; tabs
+	// use the rest.
+	full := w
+	a.tabHits, a.menuX0 = a.tabHits[:0], 0
+	if w >= 12 {
+		w -= menuWidth
+		a.menuX0 = w
+		s.SetCell(w, 0, " ", api.StyleTab)
+		s.SetCell(w+1, 0, "≡", api.StyleTab)
+		s.SetCell(w+2, 0, " ", api.StyleTab)
+	}
 	docs := a.WS.Docs()
 	active := a.WS.Active()
 	labels := make([]string, len(docs))
@@ -228,14 +248,17 @@ func (a *App) drawTabs(s api.Screen, w int) {
 			x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTabActive)
 			openTo = x
 			x += putString(s, x, 0, "│", w, api.StyleDim)
+			a.tabHits = append(a.tabHits, tabHit{openFrom, x, i})
 			continue
 		}
 		if i > start && i != active+1 {
 			x++ // gap between grey blocks
 		}
+		x0 := x
 		x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTab)
+		a.tabHits = append(a.tabHits, tabHit{x0, x, i})
 	}
-	for x := 0; x < w; x++ {
+	for x := 0; x < full; x++ {
 		switch {
 		case x == openFrom:
 			s.SetCell(x, 1, "┘", api.StyleDim)
@@ -338,7 +361,11 @@ func (a *App) openPalette(query string) {
 // paletteKey feeds a key to the open palette and acts on its result. The
 // palette closes before a command runs, so a command may open another overlay.
 func (a *App) paletteKey(ev api.KeyEvent) Action {
-	r := a.pal.HandleKey(ev)
+	return a.paletteResult(a.pal.HandleKey(ev))
+}
+
+// paletteResult acts on what the palette asked for (from a key or a click).
+func (a *App) paletteResult(r palette.Result) Action {
 	switch r.Kind {
 	case palette.Close:
 		a.pal = nil
@@ -460,6 +487,7 @@ func appCommands() []Command {
 	cmds := []Command{
 		{"palette.go", "Palette: Go to Anywhere", on(func(a *App) { a.openPalette("") })},
 		{"palette.commands", "Palette: Show All Commands", on(func(a *App) { a.openPalette(">") })},
+		{"view.mouse", "View: Toggle Mouse", on((*App).toggleMouse)},
 		{"tab.new", "Tab: New Scratch", on(func(a *App) { a.WS.NewScratch() })},
 		{"tab.close", "Tab: Close", on(func(a *App) { a.WS.CloseTab(a.WS.ActiveDoc()) })},
 		{"tab.next", "Tab: Next", on(func(a *App) { a.WS.Next() })},

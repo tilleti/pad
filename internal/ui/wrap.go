@@ -173,15 +173,19 @@ func (e *Editor) cursorRow(p buffer.Pos) (rowPos, int) {
 	return rowPos{p.Line, r}, rowX(line, starts[r], p.Col, e.Buf.TabWidth())
 }
 
-// ensureVisibleWrapped scrolls so the cursor's row is on screen.
-func (e *Editor) ensureVisibleWrapped() {
+// clampWrapped forces the scroll position onto a real row.
+func (e *Editor) clampWrapped() {
 	e.scrollX = 0
-	if e.scrollY >= e.Buf.LineCount() {
-		e.scrollY, e.scrollSub = e.Buf.LineCount()-1, 0
-	}
+	e.scrollY = max(0, min(e.scrollY, e.Buf.LineCount()-1))
 	if n := len(e.rows(e.scrollY)); e.scrollSub >= n {
 		e.scrollSub = n - 1
 	}
+	e.scrollSub = max(e.scrollSub, 0)
+}
+
+// ensureVisibleWrapped scrolls so the cursor's row is on screen.
+func (e *Editor) ensureVisibleWrapped() {
+	e.clampWrapped()
 	top := rowPos{e.scrollY, e.scrollSub}
 	cur, _ := e.cursorRow(e.Buf.Cursor().Pos)
 	if cur.less(top) {
@@ -257,6 +261,9 @@ func (e *Editor) drawWrapped(s api.Screen, y0, w int) {
 func (e *Editor) wrappedCursor() (x, y int) {
 	cur, cx := e.cursorRow(e.Buf.Cursor().Pos)
 	top := rowPos{e.scrollY, e.scrollSub}
+	if cur.less(top) {
+		return 0, -1 // scrolled away with the wheel: above the view
+	}
 	for p := top; p.less(cur); {
 		p, _ = e.nextRow(p)
 		y++

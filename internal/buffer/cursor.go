@@ -232,3 +232,33 @@ func (b *Buffer) SelectLine(c Cursor) Cursor {
 	start := Pos{l, 0}
 	return Cursor{Pos: end, Anchor: start, HasSel: end != start, PreferredCol: b.DisplayCol(end)}
 }
+
+// WordAt returns the word under p as a range on p's line: the run of
+// same-class characters (word characters, punctuation or blanks, see
+// WordLeft) around the cluster starting at p. At the end of a line it is the
+// run before p, and an empty line gives an empty range.
+func (b *Buffer) WordAt(p Pos) (from, to Pos) {
+	p = b.CursorAt(p).Pos
+	line := b.Line(p.Line)
+	bs := bounds(line)
+	n := len(bs) - 1
+	if n == 0 {
+		return p, p
+	}
+	i := 0
+	for i < n && bs[i] < p.Col {
+		i++
+	}
+	if i >= n {
+		i = n - 1 // past the last cluster: use the one before
+	}
+	cl := classOf(line[bs[i]:bs[i+1]])
+	lo, hi := i, i+1
+	for lo > 0 && classOf(line[bs[lo-1]:bs[lo]]) == cl {
+		lo--
+	}
+	for hi < n && classOf(line[bs[hi]:bs[hi+1]]) == cl {
+		hi++
+	}
+	return Pos{p.Line, bs[lo]}, Pos{p.Line, bs[hi]}
+}
