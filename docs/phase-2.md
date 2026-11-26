@@ -17,6 +17,7 @@ Any scratch in a pool of a few thousand is a few keystrokes away, any text in th
 7. **Basic mouse** (D-48): click to place the cursor, click a tab, wheel scroll, drag to select; click a palette or results row.
 8. **`≡` menu** (D-62): a dropdown of command categories, opened by click, F10 or the palette.
 9. **Prompts with full line editing** (D-55): Left/Right, Home/End, word moves, Delete inside the text, for Open, Save As, Set Language and the new find and search prompts.
+10. **Ctrl+O folder picker** (D-64) replaces the Open path prompt.
 
 ## Out of scope for Phase 2
 
@@ -72,6 +73,7 @@ SQLite/FTS5 index (only if the plain scan misses the performance targets below);
 | 3 | `internal/term` + UI: mouse events, click/drag/wheel/tab click, toggle | spec | Sonnet |
 | 3b | `≡` menu: dropdown and submenus, keyboard and mouse, F10, "Menu: Open" | 3 | Sonnet |
 | 3c | Prompt line editing (cursor inside the text, word moves, Delete) | spec | Haiku |
+| 3d | Ctrl+O folder picker (D-64) | 3c | Sonnet |
 | 4 | Find bar and replace in a buffer (Ctrl+F, Ctrl+R) | 1 | Sonnet |
 | 5 | Pool listing cache and go-anywhere sources, ranking, `#label`, `:N` | 2 | Sonnet |
 | 6 | Folder walk, search across pool and folder, results overlay | 1, 5 | Sonnet |
@@ -79,4 +81,4 @@ SQLite/FTS5 index (only if the plain scan misses the performance targets below);
 | 8 | Label and pin commands, current label, ranking | 2, 5 | Sonnet |
 | 9 | Benchmarks, docs (README, keybindings, STATUS), D-xx entries | all | Haiku |
 
-PRs 1, 2, 3 and 3c run in parallel first; then 3b, 4 and 5; then 6 and 8; then 7.
+PRs 1, 2, 3 and 3c run in parallel first; then 3b, 3d, 4 and 5; then 6 and 8; then 7.
