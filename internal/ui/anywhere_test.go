@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -816,14 +817,22 @@ func TestGoAnywhere5000Performance(t *testing.T) {
 	}
 	var worst time.Duration
 	var worstQ string
+	// Each query is timed 5 times and its median counts: one sample on a
+	// shared CI runner can be slowed by a neighbour (seen: 58 ms once, 19 ms
+	// on the next run of the same commit).
 	for _, q := range perfQueries {
-		s := time.Now()
-		a.any.results(q)
-		if d := time.Since(s); d > worst {
+		var ds [5]time.Duration
+		for i := range ds {
+			s := time.Now()
+			a.any.results(q)
+			ds[i] = time.Since(s)
+		}
+		slices.Sort(ds[:])
+		if d := ds[len(ds)/2]; d > worst {
 			worst, worstQ = d, q
 		}
 	}
-	t.Logf("slowest keystroke over %d queries: %v (%q); limit %v", len(perfQueries), worst, worstQ, limit)
+	t.Logf("slowest keystroke (median of 5) over %d queries: %v (%q); limit %v", len(perfQueries), worst, worstQ, limit)
 	if worst > limit {
 		t.Errorf("keystroke took %v, want under %v", worst, limit)
 	}

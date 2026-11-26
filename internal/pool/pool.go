@@ -418,6 +418,23 @@ func (p *Pool) Save(id string, data []byte, last store.Stamp) (store.Result, err
 	return store.SafeWrite(s.Path, data, filePerm, last)
 }
 
+// Replace overwrites a scratch's text only if the file still matches last
+// (invariant 3). Unlike Save it never makes a conflict copy: a file that
+// changed (or is gone) is left alone and store.ErrChanged (or ErrNotFound) is
+// returned, so a bulk edit such as replace-across-files can skip the file and
+// report it. The write is atomic (store.Write).
+func (p *Pool) Replace(id string, data []byte, last store.Stamp) (store.Stamp, error) {
+	s, err := p.Get(id)
+	if err != nil {
+		return store.Stamp{}, err
+	}
+	st, err := store.Replace(s.Path, data, filePerm, last)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = ErrNotFound
+	}
+	return st, err
+}
+
 // SetExt renames <id><old> to <id><new> ("Set language", D-34). It returns
 // ErrChanged if the file differs from last, ErrDestExists if the target name
 // is taken, and ErrBadExt for an invalid extension.
