@@ -140,7 +140,6 @@ func TestRankCapsResults(t *testing.T) {
 // --- mock-terminal flows ---
 
 func ctrlP() api.KeyEvent { return api.KeyEvent{Key: api.KeyRune, Text: "p", Mods: api.ModCtrl} }
-func enter() api.KeyEvent { return api.KeyEvent{Key: api.KeyEnter} }
 
 // anyEnv is an appEnv with a tall screen and a pool folder to fill.
 func anyEnv(t *testing.T) *appEnv {
