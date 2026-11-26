@@ -58,7 +58,8 @@ type Workspace struct {
 	results  chan func()
 	inflight int
 	sess     sessionState
-	mouseOff bool // local preference, see prefs.go
+	prefs    prefsData    // local preferences, see prefs.go
+	listing  listingState // Ctrl+P lists, see listing.go
 }
 
 // Start opens the pool, takes the instance lock and builds the workspace: the

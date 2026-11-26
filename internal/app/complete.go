@@ -114,3 +114,31 @@ func sanitizeStem(s string) string {
 	}
 	return out
 }
+
+// CompleteWord is Tab completion over a fixed list of words (label names):
+// like Complete, one match completes fully and several complete to their
+// longest common prefix.
+func CompleteWord(input string, words []string) (string, []string) {
+	var names []string
+	for _, w := range words {
+		if strings.HasPrefix(w, input) {
+			names = append(names, w)
+		}
+	}
+	sort.Strings(names)
+	switch len(names) {
+	case 0:
+		return input, nil
+	case 1:
+		return names[0], names
+	}
+	common := names[0]
+	for _, n := range names[1:] {
+		i := 0
+		for i < len(common) && i < len(n) && common[i] == n[i] {
+			i++
+		}
+		common = common[:i]
+	}
+	return common, names
+}

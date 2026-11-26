@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/clipperhouse/displaywidth"
@@ -29,8 +28,9 @@ type App struct {
 	scrH    int
 	pick    *picker // non-nil while the Ctrl+O folder picker is open
 	clip    Clipboard
-	cwd     string   // folder Save As and Open start from
-	recent  []string // command IDs last run from the palette, newest first
+	cwd     string    // folder Save As and Open start from
+	recent  []string  // command IDs last run from the palette, newest first
+	any     *anywhere // go-anywhere results (anywhere.go)
 
 	// Mouse state (mouse.go). tabHits and menuX0 are the tab bar's layout as
 	// of the last Draw; menuX0 is 0 when the ≡ button is not drawn.
@@ -47,7 +47,9 @@ type App struct {
 // NewApp returns an App over ws.
 func NewApp(ws *app.Workspace) *App {
 	cwd, _ := os.Getwd()
-	return &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
+	a := &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
+	ws.SetListingChanged(a.listingChanged)
+	return a
 }
 
 // SetClipboard replaces the clipboard (the entry point injects the real one).
@@ -111,6 +113,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 	case api.FocusEvent:
 		if !ev.Focused {
 			a.WS.FocusLost()
+		} else {
+			a.refreshListings()
 		}
 	case api.ResizeEvent:
 		// Draw reads the size from the screen.
@@ -371,13 +375,7 @@ func (a *App) noteRecent(id string) {
 // go-anywhere, ">" for commands).
 func (a *App) openPalette(query string) {
 	p := palette.New(a.paletteCommands())
-	docs := a.WS.Docs()
-	tabs := make([]palette.Item, len(docs))
-	for i, d := range docs {
-		n := strconv.Itoa(i + 1)
-		tabs[i] = palette.Item{ID: strconv.Itoa(i), Title: d.Title(), Hint: KeyHint("tab.goto-" + n)}
-	}
-	p.SetTabs(tabs)
+	a.openAnywhere(p)
 	p.Reset(query)
 	a.pal = p
 }
@@ -399,9 +397,7 @@ func (a *App) paletteResult(r palette.Result) Action {
 			a.noteRecent(r.ID)
 			return a.RunCommand(r.ID)
 		}
-		if i, err := strconv.Atoi(r.ID); err == nil {
-			a.WS.Activate(i)
-		}
+		a.chooseAnywhere(r.ID)
 	}
 	return ActionNone
 }
@@ -505,6 +501,8 @@ func appCommands() []Command {
 		{"tab.close", "Tab: Close", on(func(a *App) { a.WS.CloseTab(a.WS.ActiveDoc()) })},
 		{"tab.next", "Tab: Next", on(func(a *App) { a.WS.Next() })},
 		{"tab.prev", "Tab: Previous", on(func(a *App) { a.WS.Prev() })},
+		{"search.folder", "Search: Set Folder…", on((*App).promptSearchFolder)},
+		{"project.label", "Project: Set Current Label…", on((*App).promptCurrentLabel)},
 		{"file.open", "File: Open…", on((*App).openPicker)},
 		{"file.save", "File: Save", on((*App).saveActive)},
 		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
