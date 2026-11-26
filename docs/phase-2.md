@@ -55,7 +55,7 @@ SQLite/FTS5 index (only if the plain scan misses the performance targets below);
 
 ## Acceptance criteria
 
-1. In a pool of 3 000 scratches, any scratch whose title the user remembers a word of is reachable with Ctrl+P plus at most 4 typed characters plus Enter in the scripted test cases; pinned and recent ones with 0 to 2.
+1. In a pool of 3 000 scratches, a scratch is reachable with Ctrl+P plus up to 4 letters of a word unique to its title, or up to 3 letters each of two remembered title words, plus Enter; pinned and recent ones with 0 to 2. (Restated by D-65; was: "any word, at most 4 characters".)
 2. Find and replace in a buffer works with case, whole word and regex options; Replace All is one undo step.
 3. Search across pool and folder finds every match in the test fixtures, skips the excluded folders and binary files, and never blocks typing.
 4. Replace across files shows a preview before writing; nothing is written on cancel; a file changed after the search is skipped, not overwritten (invariant 3); an interrupted apply leaves only complete files (invariant 2).
