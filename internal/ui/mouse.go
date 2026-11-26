@@ -63,6 +63,8 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 		return a.pickerMouse(ev)
 	case a.prompt != nil:
 		return ActionNone
+	case a.fsrch != nil:
+		return a.fsMouse(ev)
 	}
 	e := a.active()
 	switch ev.Button {
