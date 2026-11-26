@@ -25,6 +25,7 @@ const (
 type Buffer struct {
 	st       storage
 	ending   string // "\n" or "\r\n", applied by Bytes
+	mixed    bool   // the data given to New had more than one kind of line break
 	readOnly bool
 	tabWidth int
 	clock    func() time.Time
@@ -60,6 +61,7 @@ func New(data []byte) (*Buffer, error) {
 	if i := bytes.IndexByte(data, '\n'); i > 0 && data[i-1] == '\r' {
 		b.ending = "\r\n"
 	}
+	b.mixed = hasMixedEndings(data)
 	lines := strings.Split(string(data), "\n")
 	for i := 0; i < len(lines)-1; i++ { // the last line has no terminator to strip
 		lines[i] = strings.TrimSuffix(lines[i], "\r")
@@ -71,6 +73,34 @@ func New(data []byte) (*Buffer, error) {
 	}
 	return b, nil
 }
+
+// hasMixedEndings reports whether data uses more than one kind of line break:
+// LF, CRLF, or a lone CR (a CR not followed by LF).
+func hasMixedEndings(data []byte) bool {
+	var lf, crlf, cr int
+	for i, c := range data {
+		switch {
+		case c == '\n' && i > 0 && data[i-1] == '\r':
+			crlf++
+		case c == '\n':
+			lf++
+		case c == '\r' && (i+1 == len(data) || data[i+1] != '\n'):
+			cr++
+		}
+	}
+	kinds := 0
+	for _, n := range []int{lf, crlf, cr} {
+		if n > 0 {
+			kinds++
+		}
+	}
+	return kinds > 1
+}
+
+// MixedEndings reports whether the data given to New mixed line-break styles
+// (for example both LF and CRLF). Bytes normalizes them all to LineEnding, so
+// the caller may want to tell the user. It does not change after edits.
+func (b *Buffer) MixedEndings() bool { return b.mixed }
 
 // SetClock replaces the time source used for undo grouping (for tests).
 func (b *Buffer) SetClock(now func() time.Time) { b.clock = now }
