@@ -593,7 +593,7 @@ func (ws *Workspace) DeleteFile(d *Doc) {
 // earlier copy is never overwritten. It returns the path written.
 func (ws *Workspace) keepDeletedCopy(path string, data []byte) (string, error) {
 	dir := filepath.Join(ws.stateDir, deletedDirName)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	ts := ws.clock.Now().Format("20060102-150405")
@@ -609,7 +609,7 @@ func (ws *Workspace) keepDeletedCopy(path string, data []byte) (string, error) {
 		}
 		name = filepath.Join(dir, ts+"-"+strconv.Itoa(n)+"-"+base)
 	}
-	if _, err := store.Write(name, data, 0o644); err != nil {
+	if _, err := store.Write(name, data, 0o600); err != nil {
 		return "", err
 	}
 	return name, nil
