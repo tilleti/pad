@@ -175,6 +175,10 @@ func (a *App) Draw(s api.Screen) {
 	d := a.WS.ActiveDoc()
 	e := a.active()
 	e.Title = d.Title()
+	e.Tag = ""
+	if d.Kind == app.Scratch && d.Label != "" {
+		e.Tag = "#" + d.Label
+	}
 	e.NoDirty = d.Kind == app.Scratch
 	e.Notice = a.notice(d)
 	if !e.wrapToggled {
@@ -246,7 +250,11 @@ func (a *App) drawTabs(s api.Screen, w int) {
 	labels := make([]string, len(docs))
 	widths := make([]int, len(docs))
 	for i, d := range docs {
-		l := " " + d.Title()
+		l := " "
+		if d.Pinned {
+			l += "▪ " // a pinned scratch (D-61); labels show in the status bar
+		}
+		l += d.Title()
 		if d.Unsaved() {
 			l += " •"
 		}
@@ -474,6 +482,24 @@ func (a *App) promptSetLanguage() {
 	})
 }
 
+// promptSetLabel is Scratch: Set Label…: prefilled with the current label,
+// Tab completes from the pool's labels, empty removes the label, and an
+// invalid name is refused with a message.
+func (a *App) promptSetLabel() {
+	d := a.WS.ActiveDoc()
+	if d.Kind != app.Scratch {
+		a.WS.SetLabel(d, "") // reports the file-tab message
+		return
+	}
+	labels, _ := a.WS.Pool().Labels()
+	p := newPrompt("Label (empty = none):", d.Label, false, func(label string) {
+		a.WS.SetLabel(d, label)
+	})
+	p.allowEmpty = true
+	p.completer = func(text string) (string, []string) { return app.CompleteWord(text, labels) }
+	a.prompt = p
+}
+
 func (a *App) revealPool() {
 	root := a.WS.Pool().Root()
 	a.WS.Status = "Pool: " + root
@@ -508,6 +534,8 @@ func appCommands() []Command {
 		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
 		{"file.delete", "File: Delete…", on((*App).deleteActiveFile)},
 		{"scratch.delete", "Scratch: Delete (Move to Trash)", on(func(a *App) { a.WS.DeleteScratch(a.WS.ActiveDoc()) })},
+		{"scratch.set-label", "Scratch: Set Label…", on((*App).promptSetLabel)},
+		{"scratch.pin", "Scratch: Toggle Pin", on(func(a *App) { a.WS.TogglePin(a.WS.ActiveDoc()) })},
 		{"scratch.set-language", "Scratch: Set Language…", on((*App).promptSetLanguage)},
 		{"app.reveal-pool", "PAD: Reveal Pool Folder", on((*App).revealPool)},
 	}

@@ -30,6 +30,7 @@ const statusHint = "Ctrl+P then > for commands"
 type Editor struct {
 	Buf    *buffer.Buffer
 	Title  string // shown in the status bar
+	Tag    string // "#label" of a labelled scratch, shown after the title
 	Notice string // extra status text, e.g. "[read-only]"
 	// NoDirty hides the "•" unsaved mark (scratches save themselves).
 	NoDirty bool
@@ -292,6 +293,9 @@ func (e *Editor) drawStatus(s api.Screen, w, y int) {
 	left := " " + e.Title
 	if !e.NoDirty && e.Buf.Dirty() {
 		left += " •"
+	}
+	if e.Tag != "" {
+		left += " " + e.Tag
 	}
 	left += fmt.Sprintf("  %d:%d", cur.Line+1, e.Buf.DisplayCol(cur)+1)
 	if e.Notice != "" {
