@@ -107,7 +107,7 @@ func TestPaletteReachesEveryCommand(t *testing.T) {
 			t.Errorf("typing %q does not put %s first", c.Title, c.ID)
 		}
 	}
-	if len(listed) < 20 || len(listed) > 40 {
+	if len(listed) < 20 || len(listed) > 60 {
 		t.Errorf("full list has %d commands", len(listed))
 	}
 }

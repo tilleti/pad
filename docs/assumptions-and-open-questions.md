@@ -140,3 +140,12 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 ## Known limits (2026-11-25)
 
 1. The conflict check (D-44) treats a file with the same mtime and size as unchanged without hashing. A same-size external edit within one filesystem clock tick (a few ms on Linux ext4) of PAD's last read or write is not detected. Rare in practice; revisit for real-file autosave in Phase 3 (option: always compare the hash before writing).
+
+## Find bar behavior chosen in Phase 2 PR "find bar and replace" (not yet confirmed)
+
+1. The current match is selected in the buffer with the cursor at its start, so the view always shows where the match begins. Esc closes the bar and leaves that selection. Find matches are drawn over a selection while the bar is open.
+2. Ctrl+F and Ctrl+R open on the find field. Opening with a one-line selection uses it as the query; otherwise the last query comes back with its text selected (typing replaces it). With the bar already open, Ctrl+F focuses the find field and Ctrl+R shows and focuses the replace field.
+3. Incremental typing jumps to the first match at or after where the search started; after Enter/Up/Down or a replace the start moves to the current match. Option toggles keep the current match.
+4. Alt+C/W/R/A work only while the bar is open (they are not global keys). The "Aa" indicator is lit for Sensitive only; smart case shows as off. Palette commands cover everything: Find, Replace, Find Next/Previous (with the bar closed they search for the remembered query and select the match), Replace All (with the bar closed it opens the replace field), three toggles.
+5. While the bar is open Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+P, F1, Alt+1..9 and Ctrl+Q still work. Switching tabs closes the bar. The bar is per App; options, query and replacement last for the session.
+6. Replace refuses on a read-only buffer with a status message. Replace All reports "Replaced N" and is one undo step. Matches never span lines (internal/search), so the replacement is one line.

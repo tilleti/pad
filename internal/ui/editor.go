@@ -50,7 +50,9 @@ type Editor struct {
 	goalX   int
 	viewW   int // text area size as of the last Draw
 	viewH   int
-	textY0  int // screen row of the text area's first row as of the last Draw
+	reserve int         // rows between the text and the status line that the App draws on (the find bar)
+	hl      *highlights // find matches to colour, nil when the find bar is closed
+	textY0  int         // screen row of the text area's first row as of the last Draw
 
 	// pinned: the wheel scrolled the view away from the cursor, so Draw must
 	// not scroll it back. Any key, paste, command or click clears it.
@@ -192,7 +194,7 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	e.viewW, e.viewH = w, h-1
+	e.viewW, e.viewH = w, max(h-1-e.reserve, 0)
 	e.textY0 = y0
 	if e.pinned {
 		e.clampScroll()
@@ -229,7 +231,7 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 			}
 			sel.newline = line < to.Line
 		}
-		e.drawLine(s, y0+row, w, e.Buf.Line(line), sel)
+		e.drawLine(s, y0+row, w, e.Buf.Line(line), sel, e.hl.forLine(line))
 	}
 
 	e.drawStatus(s, w, y0+h-1)
@@ -249,7 +251,7 @@ type selRange struct {
 	newline    bool // the selection continues past this line's break
 }
 
-func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange) {
+func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange, hl lineHL) {
 	x := 0
 	it := graphemes.FromString(text)
 	for it.Next() {
@@ -258,8 +260,8 @@ func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange) {
 		}
 		cl := it.Value()
 		cw := e.cellWidth(cl, x)
-		style := api.StyleDefault
-		if sel.on && it.Start() >= sel.start && it.Start() < sel.end {
+		style := hl.at(it.Start()) // a find match shows over the selection
+		if style == api.StyleDefault && sel.on && it.Start() >= sel.start && it.Start() < sel.end {
 			style = api.StyleReverse
 		}
 		switch {

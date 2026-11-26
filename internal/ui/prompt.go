@@ -177,10 +177,16 @@ func (p *prompt) draw(s api.Screen, w, y int) int {
 	}
 	head := " " + p.label + " "
 	x := putString(s, 0, y, head, w, api.StyleDim)
+	return p.drawText(s, x, y, w, api.StyleDefault)
+}
 
+// drawText draws the text from column x on row y, clipped to column maxW, and
+// returns the cursor column. A long text scrolls so the cursor stays visible.
+// (The find bar draws its two fields with this too.)
+func (p *prompt) drawText(s api.Screen, x, y, maxW int, style api.Style) int {
 	// Pick the first rune to show: the widest run ending before the cursor
 	// that fits, leaving one column free for the cursor itself.
-	room := w - x - 1
+	room := maxW - x - 1
 	start, used := p.pos, 0
 	for start > 0 {
 		rw := displaywidth.String(string(p.text[start-1]))
@@ -190,10 +196,10 @@ func (p *prompt) draw(s api.Screen, w, y int) int {
 		used += rw
 		start--
 	}
-	putString(s, x, y, string(p.text[start:]), w, api.StyleDefault)
+	putString(s, x, y, string(p.text[start:]), maxW, style)
 	cur := x + used
-	if p.hint != "" && p.pos == len(p.text) && cur+3 < w {
-		putString(s, cur+2, y, p.hint, w, api.StyleDim)
+	if p.hint != "" && p.pos == len(p.text) && cur+3 < maxW {
+		putString(s, cur+2, y, p.hint, maxW, api.StyleDim)
 	}
 	return cur
 }

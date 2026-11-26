@@ -103,6 +103,11 @@ func toTcell(st api.Style) tcell.Style {
 		return tcell.StyleDefault.Background(tcell.ColorGray)
 	case api.StyleTabActive:
 		return tcell.StyleDefault.Bold(true)
+	case api.StyleMatch:
+		// ANSI colours, so they follow the terminal's palette.
+		return tcell.StyleDefault.Background(tcell.ColorOlive).Foreground(tcell.ColorWhite)
+	case api.StyleMatchCurrent:
+		return tcell.StyleDefault.Background(tcell.ColorYellow).Foreground(tcell.ColorBlack).Bold(true)
 	}
 	return tcell.StyleDefault
 }
