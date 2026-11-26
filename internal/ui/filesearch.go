@@ -71,6 +71,11 @@ type fileSearch struct {
 	gen    int // bumped by each search, so late batches of an older one are ignored
 	cancel context.CancelFunc
 
+	// Replace across files (filereplace.go).
+	optsRun search.Options // the options the results were found with
+	stale   bool           // a replace ran: the results are from before it
+	rp      replaceState
+
 	sel, top int  // selected row (-1 none) and first visible row
 	pinned   bool // the view was scrolled by hand: do not pull it back to the selection
 
@@ -141,6 +146,7 @@ func (fs *fileSearch) run() {
 	fs.stop()
 	fs.gen++
 	gen := fs.gen
+	fs.optsRun, fs.stale = fs.opts, false
 	fs.files, fs.rows, fs.sum = nil, nil, app.SearchSummary{}
 	fs.matches, fs.maxLine, fs.sel, fs.top, fs.pinned = 0, 0, -1, 0, false
 	fs.running, fs.ran = true, true
@@ -277,6 +283,9 @@ func fsForwards(id string) bool {
 func (a *App) fsKey(ev api.KeyEvent) Action {
 	fs := a.fsrch
 	mods := ev.Mods
+	if fs.rp.mode != fsResults {
+		return a.fsModeKey(ev)
+	}
 	switch {
 	case ev.Key == api.KeyEsc:
 		fs.close()
@@ -308,6 +317,8 @@ func (a *App) fsKey(ev api.KeyEvent) Action {
 		fs.toggleRegex()
 	case ev.Key == api.KeyRune && mods == api.ModAlt && ev.Text == "s":
 		fs.cycleScope()
+	case ev.Key == api.KeyRune && mods == api.ModAlt && ev.Text == "p":
+		fs.beginReplace()
 	default:
 		if id, ok := keyIndex[chordOf(ev)]; ok && fsForwards(id) {
 			fs.close() // the palette (or quit) takes over; the results stay for Show Last Results
@@ -340,6 +351,10 @@ func (fs *fileSearch) editQuery(ev api.KeyEvent) {
 
 // paste inserts pasted text (newlines dropped) into the query.
 func (fs *fileSearch) paste(text string) {
+	if fs.rp.mode != fsResults {
+		fs.pasteReplace(text)
+		return
+	}
 	if fs.focusList {
 		return
 	}
@@ -406,6 +421,9 @@ func scopeName(s app.SearchScope) string {
 // on the query row focuses the field.
 func (a *App) fsMouse(ev api.MouseEvent) Action {
 	fs := a.fsrch
+	if fs.rp.mode != fsResults {
+		return a.fsModeMouse(ev)
+	}
 	switch {
 	case ev.Button == api.MouseWheelUp:
 		fs.scroll(-wheelStep)
@@ -461,6 +479,8 @@ func (fs *fileSearch) countText() string {
 		return errText(fs.err)
 	case !fs.ran:
 		return "Enter searches"
+	case fs.stale:
+		return "results are from before the replace; Enter to search again"
 	}
 	n := len(fs.files)
 	s := fmt.Sprintf("%d %s in %d %s", fs.matches, plural(fs.matches, "match", "matches"), n, plural(n, "file", "files"))
@@ -507,6 +527,10 @@ func (a *App) fsDraw(s api.Screen, w, h int) {
 			s.SetCell(x, y, " ", api.StyleDefault)
 		}
 	}
+	if fs.rp.mode != fsResults {
+		fs.drawMode(s, w, top, bottom)
+		return
+	}
 
 	// Row 1: the query field and the toggles at the right.
 	for x := 0; x < w; x++ {
@@ -535,7 +559,11 @@ func (a *App) fsDraw(s api.Screen, w, h int) {
 	fs.hits = append(fs.hits, fsHit{0, sx, top + 1, fs.cycleScope})
 	putString(s, sx, top+1, fit(fs.countText(), w-sx-1, false), w, api.StyleDefault)
 
-	// The list.
+	fs.drawList(s, w, top, bottom)
+}
+
+// drawList draws the results below the two header rows.
+func (fs *fileSearch) drawList(s api.Screen, w, top, bottom int) {
 	fs.listY = top + 2
 	fs.page = bottom - fs.listY
 	if len(fs.rows) == 0 {
@@ -693,5 +721,6 @@ func fileSearchCommands() []Command {
 	return []Command{
 		{"search.files", "Search: In Pool and Folder…", on((*App).openFileSearch)},
 		{"search.last", "Search: Show Last Results", on((*App).showLastSearch)},
+		{"search.replace-files", "Search: Replace in Results…", on((*App).replaceInResults)},
 	}
 }
