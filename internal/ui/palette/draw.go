@@ -80,6 +80,7 @@ func (p *Palette) Draw(s api.Screen) {
 		p.top = p.sel - rows + 1
 	}
 	bh := rows + 5
+	p.boxX, p.boxY, p.boxW, p.boxH, p.rowsY = x0, y0, bw, bh, y0+3
 
 	fill := func(y int, st api.Style) {
 		for x := x0 + 1; x < x0+bw-1; x++ {

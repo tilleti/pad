@@ -73,6 +73,16 @@ func (sc *screen) Show()               { sc.s.Show() }
 // interface check, so api.Screen stays small.
 func (sc *screen) SetClipboard(text string) { sc.s.SetClipboard([]byte(text)) }
 
+// SetMouse turns mouse reporting on (button presses and drags, not plain
+// motion) or off. Off lets the terminal's own text selection work.
+func (sc *screen) SetMouse(on bool) {
+	if on {
+		sc.s.EnableMouse(tcell.MouseDragEvents)
+	} else {
+		sc.s.DisableMouse()
+	}
+}
+
 func (sc *screen) Events() <-chan api.Event { return sc.events }
 
 func (sc *screen) Fini() {

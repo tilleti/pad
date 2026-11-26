@@ -53,7 +53,7 @@ const (
 )
 
 // Event is anything delivered on Screen.Events: KeyEvent, PasteEvent,
-// ResizeEvent or FocusEvent.
+// ResizeEvent, FocusEvent or MouseEvent.
 type Event interface{ isEvent() }
 
 // KeyEvent is one key press in PAD's single canonical form, whatever the
@@ -75,6 +75,45 @@ type ResizeEvent struct{ W, H int }
 // terminals that support focus reporting send it.
 type FocusEvent struct{ Focused bool }
 
+// MouseButton is the button a MouseEvent is about.
+type MouseButton uint8
+
+// Mouse buttons. Wheel impulses arrive as presses of MouseWheelUp or
+// MouseWheelDown and have no release or drag.
+const (
+	MouseNone MouseButton = iota
+	MouseLeft
+	MouseMiddle
+	MouseRight
+	MouseWheelUp
+	MouseWheelDown
+)
+
+// MouseKind says what happened to the button. Terminals report button
+// states, not transitions; internal/term derives these from the changes.
+type MouseKind uint8
+
+// Mouse event kinds.
+const (
+	MousePress   MouseKind = iota // a button went down (or one wheel impulse)
+	MouseDrag                     // the pointer moved with the button held
+	MouseRelease                  // the button went up; Button is the one released
+)
+
+// MouseEvent is one mouse action at a screen cell (0, 0 is the top left).
+type MouseEvent struct {
+	X, Y   int
+	Button MouseButton
+	Kind   MouseKind
+	Mods   Mods
+}
+
+// MouseSwitch is implemented by screens that can turn mouse reporting on and
+// off. The UI reaches it through an optional interface check, so Screen stays
+// small. Reporting starts off.
+type MouseSwitch interface{ SetMouse(on bool) }
+
+func (MouseEvent) isEvent()  {}
 func (FocusEvent) isEvent()  {}
 func (KeyEvent) isEvent()    {}
 func (PasteEvent) isEvent()  {}
