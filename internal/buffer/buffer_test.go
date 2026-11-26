@@ -285,3 +285,36 @@ func TestVersion(t *testing.T) {
 		t.Error("cursor moves must not change Version")
 	}
 }
+
+func TestMixedEndings(t *testing.T) {
+	tests := []struct {
+		name   string
+		data   string
+		mixed  bool
+		ending string
+	}{
+		{"empty", "", false, "\n"},
+		{"no line breaks", "abc", false, "\n"},
+		{"LF", "a\nb\n", false, "\n"},
+		{"CRLF", "a\r\nb\r\n", false, "\r\n"},
+		{"lone CR only", "a\rb\r", false, "\n"},
+		{"LF then CRLF", "a\nb\r\nc", true, "\n"},
+		{"CRLF then LF", "a\r\nb\nc", true, "\r\n"},
+		{"CRLF then lone CR", "a\r\nb\rc", true, "\r\n"},
+		{"LF then lone CR", "a\nb\rc", true, "\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, err := New([]byte(tt.data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b.MixedEndings() != tt.mixed {
+				t.Errorf("MixedEndings = %v, want %v", b.MixedEndings(), tt.mixed)
+			}
+			if b.LineEnding() != tt.ending {
+				t.Errorf("LineEnding = %q, want %q", b.LineEnding(), tt.ending)
+			}
+		})
+	}
+}

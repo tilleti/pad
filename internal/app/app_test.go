@@ -657,3 +657,50 @@ func TestCompleteAndSuggest(t *testing.T) {
 		t.Errorf("reserved: %q", got)
 	}
 }
+
+func TestMixedEndingsNotice(t *testing.T) {
+	e := newEnv(t)
+	ws := e.start(e.writeFile("mixed.txt", "a\nb\r\nc"))
+	if want := "Mixed line endings: will save as LF"; ws.Status != want {
+		t.Errorf("status = %q, want %q", ws.Status, want)
+	}
+
+	// Opened later through OpenFile: CRLF first, so CRLF.
+	ws.Status = ""
+	if _, err := ws.OpenFile(e.writeFile("mixed2.txt", "a\r\nb\nc")); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Mixed line endings: will save as CRLF"; ws.Status != want {
+		t.Errorf("status = %q, want %q", ws.Status, want)
+	}
+
+	// Pure files say nothing, and switching tabs does not repeat the notice.
+	ws.Status = ""
+	for _, content := range []string{"a\nb\n", "a\r\nb\r\n"} {
+		d, err := ws.OpenFile(e.writeFile("pure.txt", content))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ws.Status != "" {
+			t.Errorf("pure file %q set status %q", content, ws.Status)
+		}
+		ws.Activate(0)
+		ws.Activate(len(ws.Docs()) - 1)
+		if ws.Status != "" {
+			t.Errorf("tab switch set status %q", ws.Status)
+		}
+		ws.CloseTab(d)
+	}
+}
+
+func TestMixedEndingsNoticeAtRestore(t *testing.T) {
+	e := newEnv(t)
+	ws := e.start(e.writeFile("mixed.txt", "a\r\nb\nc"))
+	if err := ws.Shutdown(); err != nil {
+		t.Fatal(err)
+	}
+	ws2 := e.start()
+	if want := "Mixed line endings: will save as CRLF"; ws2.Status != want {
+		t.Errorf("status after restore = %q, want %q", ws2.Status, want)
+	}
+}

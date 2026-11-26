@@ -90,7 +90,7 @@ func Start(opt StartOptions) (*Workspace, error) {
 	}
 	var opened *Doc
 	for _, f := range opt.Files {
-		if d, err := ws.OpenFile(f); err != nil {
+		if d, _, err := ws.openFile(f); err != nil {
 			ws.setStatus("Cannot open %s: %v", f, err)
 		} else {
 			opened = d
@@ -101,6 +101,11 @@ func Start(opt StartOptions) (*Workspace, error) {
 	}
 	if opened != nil {
 		ws.active = ws.indexOf(opened)
+	}
+	// Several tabs may have loaded; the notice is for the active one only, and
+	// does not replace a more urgent message already showing.
+	if ws.Status == "" {
+		ws.noteLineEndings(ws.ActiveDoc())
 	}
 	return ws, nil
 }
@@ -217,27 +222,50 @@ func (ws *Workspace) add(d *Doc) {
 // OpenFile opens a real file in a tab, or switches to its tab if it is
 // already open. Invalid UTF-8 opens read-only.
 func (ws *Workspace) OpenFile(path string) (*Doc, error) {
+	d, loaded, err := ws.openFile(path)
+	if loaded {
+		ws.noteLineEndings(d)
+	}
+	return d, err
+}
+
+// openFile is OpenFile without the line-ending notice; loaded is true when a
+// new tab was created (not when an existing one was activated).
+func (ws *Workspace) openFile(path string) (d *Doc, loaded bool, err error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if d := ws.docByPath(abs); d != nil {
 		ws.Activate(ws.indexOf(d))
-		return d, nil
+		return d, false, nil
 	}
 	fi, err := os.Stat(abs)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if fi.IsDir() {
-		return nil, errors.New("is a folder")
+		return nil, false, errors.New("is a folder")
 	}
-	d, err := ws.loadFile(abs)
+	d, err = ws.loadFile(abs)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	ws.add(d)
-	return d, nil
+	return d, true, nil
+}
+
+// noteLineEndings tells the user when d was loaded with mixed line endings,
+// which are normalized to the first one on save.
+func (ws *Workspace) noteLineEndings(d *Doc) {
+	if !d.Buf.MixedEndings() {
+		return
+	}
+	name := "LF"
+	if d.Buf.LineEnding() == "\r\n" {
+		name = "CRLF"
+	}
+	ws.setStatus("Mixed line endings: will save as %s", name)
 }
 
 // Activate switches to tab i (ignored if out of range). The tab left behind
