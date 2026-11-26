@@ -50,3 +50,6 @@ clipboard-*.md
 /watchtest
 /pad
 /bin/
+
+# Claude Code agent worktrees
+/.claude/worktrees/

@@ -1,6 +1,6 @@
 # Phase 0 spec: cross-OS spikes
 
-Status: **draft, awaiting owner review.** Roadmap reference: `docs/roadmap.md` (Phase 0). Spike code is throwaway; the written results are what matter.
+Status: **done 2026-11-22; merged to `main`.** Roadmap reference: `docs/roadmap.md` (Phase 0). Spike code is throwaway; the written results are what matter.
 
 ## Goal
 

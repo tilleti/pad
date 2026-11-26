@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main, phase-1]
+  pull_request:
+    branches: [main, phase-1]
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # go.mod says `go 1.27`; setup-go reads the version from it.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        run: |
+          out=$(gofmt -l cmd internal)
+          if [ -n "$out" ]; then echo "$out"; exit 1; fi
+
+      - name: go vet
+        run: go vet ./cmd/... ./internal/...
+
+      - name: go test (race)
+        if: runner.os != 'Windows'
+        run: go test -race -count=1 ./cmd/... ./internal/...
+
+      - name: go test
+        if: runner.os == 'Windows'
+        run: go test -count=1 ./cmd/... ./internal/...
+
+      - name: cross-build
+        if: runner.os == 'Linux'
+        run: |
+          for t in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -o /dev/null ./cmd/pad || exit 1
+          done
+
+      - name: no tcell in core
+        if: runner.os == 'Linux'
+        run: |
+          for p in buffer pool store state search app ui clipboard; do
+            if go list -deps ./internal/$p | grep -q gdamore/tcell; then
+              echo "internal/$p imports tcell"
+              exit 1
+            fi
+          done

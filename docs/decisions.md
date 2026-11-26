@@ -80,3 +80,40 @@ The source of truth. Every entry here was explicitly discussed and agreed on 202
 | D-42 | Quit saves and exits with no confirmation dialog | P-13 |
 | D-43 | Clipboard: native tools first; OSC 52 write over SSH or when none exist (always attempted, `HasClipboard()` ignored); otherwise an internal clipboard with a one-time notice | P-14, spike 3 |
 | D-44 | Store: Windows renames use POSIX semantics first, then `os.Rename`, retrying 2 s with backoff; PAD never holds files open; stale temp files are swept on start. External changes are detected by mtime + size (hash on mismatch) on focus and before each save, with fsnotify as a "re-check now" signal | Spike 2 |
+
+## Dogfooding feedback, round 1 (confirmed by the owner 2026-11-23)
+
+| ID | Decision | Notes |
+|---|---|---|
+| D-45 | Tabs get clearer styling (coloured tab bar, distinct active tab) and a gap between the tab bar and the first text line. Done in Phase 1 as a dogfooding fix | Vertical tabs: a possible option in Phase 5, not scheduled |
+| D-46 | Soft word wrap, done before Phase 2: on by default for prose files (`.txt`, `.md`, and scratches with those extensions), off for other extensions, with a "View: Toggle Word Wrap" command per tab. PAD draws the screen, so the terminal cannot wrap for it | Up/Down move by screen row while wrapping |
+| D-47 | "Scratch: Delete" palette command in Phase 1: moves the scratch to `pool/trash/` (D-20) and closes its tab. Nothing is erased. A trash view and restore stay in Phase 5 | |
+| D-48 | Basic mouse support in Phase 2: click to place the cursor, click a tab, wheel scroll, drag to select. Whether to add a menu bar is decided with it, in the Phase 2 spec. Meanwhile, make the palette less crowded | Resolves open question 3 |
+| D-49 | Spell checking comes through an LSP spelling server in Phase 4 (for prose files and scratches). Simple word suggestions from open buffers may come in Phase 4 too. No autocorrect | |
+| D-50 | Windows Terminal is a supported terminal on Windows | Extends D-31; other Windows and Linux terminals still open |
+
+## Phase 1 implementation choices (confirmed by the owner 2026-11-25)
+
+The behavior choices made while building Phase 1 (listed in `assumptions-and-open-questions.md`, sections "Buffer" to "Palette cleanup") are confirmed as written there, with the changes noted here.
+
+| ID | Decision | Notes |
+|---|---|---|
+| D-51 | Buffer behavior (one cursor, trailing newline, undo grouping, word moves, line selection) as listed | Change: a file with mixed line endings is still saved with its first ending, but opening it shows a one-time status message saying so |
+| D-52 | Pool behavior (extension rules, trash name clashes, conflict copies listed) as listed | Change: Save As to an existing file asks "Overwrite? (y/N)" instead of refusing; it still refuses if the destination changed after asking or is open in another tab |
+| D-53 | Editor keys and status bar (word moves, smart Home, PgUp/PgDn, column and "•") as listed | |
+| D-54 | Clipboard behavior (OSC 52 over SSH, native first, internal fallback) as listed | |
+| D-55 | App behavior (empty scratches, autosave triggers, conflicts, recovery copies, session timing, `pad <file>`) as listed | Changes: Ctrl+S on a scratch deleted on disk asks "Save it again? (y/N)"; tab close and quit still write it back without asking (invariant 1). Prompts get full line editing (cursor movement inside the text) in Phase 2. The note about palette-only commands without a key is obsolete and dropped |
+| D-56 | Palette and clipboard wiring (copy/cut whole line without a selection, category prefixes, palette closes before its command runs) as listed | |
+| D-57 | "Scratch: Delete" moves a scratch to the pool trash without confirmation, as listed | Change: PAD can delete real files too, with "File: Delete…" (palette), after a "(y/N)" confirmation. The tab's text is first copied to `<state>/deleted/`, then the file is removed. Refused if the file changed on disk |
+| D-58 | Word wrap defaults and behavior as listed; the per-tab toggle is not kept across restarts | |
+| D-59 | Palette list: quiet commands hidden from the full list, last 5 commands first (per run) | |
+
+## Phase 2 choices (confirmed by the owner 2026-11-25)
+
+| ID | Decision | Notes |
+|---|---|---|
+| D-60 | A project label is a subfolder of the pool: `pool/<label>/<id>.<ext>`. One label per scratch | Resolves D-26's open storage question. Sync-safe: no shared index file |
+| D-61 | A pinned scratch carries a marker in its filename: `<id>.pin.<ext>`, so pins sync and retention on every machine respects them (D-20) | |
+| D-62 | No permanent menu row. A clickable `≡` at the right of the tab bar opens a dropdown of categories (File, Edit, Selection, View, Search, Scratch, Tabs) whose submenus list the main commands with their keys, plus "All Commands…" (the palette). Keyboard: arrows, Enter, Esc, first letter; opened also by "Menu: Open" in the palette and F10 where the terminal sends it | Resolves the menu-bar part of D-48. A permanent menu row is not ruled out later |
+| D-63 | Phase 2 spec approved: proposals P2-1 to P2-12 in `phase-2.md`. Ctrl+P matches titles only (full text is "Search: In Pool and Folder"); the search folder defaults to the launch folder, changeable with "Search: Set Folder…" and remembered per pool | |
+| D-64 | Ctrl+O opens a folder picker, not a path prompt. It starts in the active file's folder (else the launch folder) and lists recent files and recent folders first, then the folder's subfolders and files. Typing filters; Enter opens a file or enters a folder; Backspace on an empty filter goes up (on Windows, past the drive root to the drive list); typing a path starting with `/`, `~`, `..`, a drive letter or `\\server` jumps there, with Tab completion. Mouse-clickable. First Phase 2 work item, with full line editing in prompts | Owner feedback 2026-11-25: typing whole paths without cursor movement is painful |

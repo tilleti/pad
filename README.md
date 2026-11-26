@@ -16,6 +16,27 @@ A terminal-native editor where **scratch is first-class**. Open it, type, close 
 
 Windows, macOS and Linux, in a terminal (TUI). Go + tcell. Single static binary, no CGO.
 
+## Try it (Phase 1, in development)
+
+Requires Go 1.27. From the repository root:
+
+```sh
+go run ./cmd/pad            # opens a new scratch
+go run ./cmd/pad notes.txt  # also opens a file
+```
+
+| Do | Keys |
+|---|---|
+| New scratch / close tab | Ctrl+N / Ctrl+W |
+| Switch tab | Alt+1..9, or Ctrl+P and pick a tab |
+| Every command | Ctrl+P, then type `>` (F1 where your terminal sends it) |
+| Open file / save | Ctrl+O / Ctrl+S (Save As is in the palette) |
+| Undo / redo | Ctrl+Z / Ctrl+Y |
+| Cut / copy / paste | Ctrl+X / Ctrl+C / Ctrl+V |
+| Quit | Ctrl+Q (everything is already saved) |
+
+Scratches live in `~/Library/Application Support/PAD/pool` on macOS (`$XDG_DATA_HOME/pad/pool` on Linux, `%LocalAppData%\PAD\pool` on Windows); use `--pool <dir>` or `PAD_POOL` for another pool. In VS Code's terminal, turn on `terminal.integrated.macOptionIsMeta` for the Alt keys.
+
 ## Not in scope
 
 No extensions or marketplace, no git integration, no AI coding agents, no built-in terminal (maybe later as a nice-to-have), no daily-note workflow (Obsidian covers that).

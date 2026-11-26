@@ -1,0 +1,483 @@
+package ui
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/clipperhouse/displaywidth"
+
+	"github.com/tilleti/pad/internal/app"
+	"github.com/tilleti/pad/internal/term/api"
+	"github.com/tilleti/pad/internal/ui/palette"
+)
+
+// App is the tabbed editor: a tab bar on top, the active document's Editor
+// below, and a one-line prompt that replaces the status line when open. The
+// documents themselves, and their saving, live in app.Workspace.
+type App struct {
+	WS *app.Workspace
+
+	editors map[*app.Doc]*Editor
+	prompt  *prompt
+	pal     *palette.Palette // non-nil while the palette is open
+	clip    Clipboard
+	cwd     string   // folder Save As and Open start from
+	recent  []string // command IDs last run from the palette, newest first
+
+	// RevealFolder shows a folder in the OS file manager (a field so tests
+	// do not open Finder).
+	RevealFolder func(dir string)
+}
+
+// NewApp returns an App over ws.
+func NewApp(ws *app.Workspace) *App {
+	cwd, _ := os.Getwd()
+	return &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
+}
+
+// SetClipboard replaces the clipboard (the entry point injects the real one).
+func (a *App) SetClipboard(c Clipboard) { a.clip = c }
+
+// editor returns the Editor for d, creating it on first use.
+func (a *App) editor(d *app.Doc) *Editor {
+	if e, ok := a.editors[d]; ok {
+		return e
+	}
+	e := NewEditor(d.Buf)
+	e.app = a
+	e.scrollY, e.scrollX = d.ScrollY, d.ScrollX
+	a.editors[d] = e
+	return e
+}
+
+func (a *App) active() *Editor { return a.editor(a.WS.ActiveDoc()) }
+
+// HandleEvent processes one terminal event and reports whether to quit.
+func (a *App) HandleEvent(ev api.Event) Action {
+	act := ActionNone
+	switch ev := ev.(type) {
+	case api.KeyEvent:
+		a.WS.Status = ""
+		if a.pal != nil {
+			act = a.paletteKey(ev)
+		} else if a.prompt != nil {
+			// The submit callback may open a follow-up prompt (a confirm),
+			// which must stay open: only close the prompt that got the key.
+			p := a.prompt
+			if p.handleKey(ev) && a.prompt == p {
+				a.prompt = nil
+			}
+		} else {
+			e := a.active()
+			act = e.HandleKey(ev)
+		}
+	case api.PasteEvent:
+		if a.pal != nil {
+			a.pal.HandlePaste(ev.Text)
+		} else if a.prompt != nil {
+			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
+		} else {
+			a.active().HandlePaste(ev.Text)
+		}
+	case api.FocusEvent:
+		if !ev.Focused {
+			a.WS.FocusLost()
+		}
+	case api.ResizeEvent:
+		// Draw reads the size from the screen.
+	}
+	a.WS.Tick()
+	a.dropClosedEditors()
+	return act
+}
+
+// RunCommand runs a command by ID against the active tab (the palette's entry
+// point).
+func (a *App) RunCommand(id string) Action {
+	e := a.active()
+	act := e.RunCommand(id)
+	a.WS.Tick()
+	a.dropClosedEditors()
+	return act
+}
+
+// dropClosedEditors forgets the Editors of tabs that were closed.
+func (a *App) dropClosedEditors() {
+	if len(a.editors) <= len(a.WS.Docs()) {
+		return
+	}
+	live := map[*app.Doc]bool{}
+	for _, d := range a.WS.Docs() {
+		live[d] = true
+	}
+	for d := range a.editors {
+		if !live[d] {
+			delete(a.editors, d)
+		}
+	}
+}
+
+// syncViews copies each editor's scroll position to its Doc so the session
+// records it.
+func (a *App) syncViews() {
+	for d, e := range a.editors {
+		d.ScrollY, d.ScrollX = e.scrollY, e.scrollX
+	}
+}
+
+// headerRows is the height of the tab bar: the tabs, then a rule that opens
+// under the active tab (D-45).
+const headerRows = 2
+
+// Draw renders the whole screen. The caller flushes with s.Show.
+func (a *App) Draw(s api.Screen) {
+	w, h := s.Size()
+	s.Clear()
+	if w <= 0 || h <= headerRows {
+		return
+	}
+	a.drawTabs(s, w)
+	d := a.WS.ActiveDoc()
+	e := a.active()
+	e.Title = d.Title()
+	e.NoDirty = d.Kind == app.Scratch
+	e.Notice = a.notice(d)
+	if !e.wrapToggled {
+		e.Wrap = wrapByDefault(d)
+	}
+	e.drawAt(s, headerRows, w, h-headerRows)
+	a.syncViews()
+	if a.pal != nil {
+		a.pal.Draw(s)
+	} else if a.prompt != nil {
+		x := a.prompt.draw(s, w, h-1)
+		s.ShowCursor(x, h-1)
+	}
+}
+
+// wrapByDefault reports whether d wraps unless toggled (D-46): prose
+// extensions do. It is checked on every draw, so Set Language and Save As
+// change it too.
+func wrapByDefault(d *app.Doc) bool {
+	if d.Kind == app.Scratch {
+		return WrapByDefault(d.Ext)
+	}
+	return wrapByDefaultPath(d.Path)
+}
+
+// notice is the status-line text for d: lasting flags, then the last message.
+func (a *App) notice(d *app.Doc) string {
+	var parts []string
+	if d.ReadOnly() {
+		parts = append(parts, "[read-only]")
+	}
+	if d.Missing() {
+		parts = append(parts, "[deleted on disk]")
+	}
+	if a.WS.Status != "" {
+		parts = append(parts, a.WS.Status)
+	}
+	return strings.Join(parts, " ")
+}
+
+const maxTabCells = 28
+
+// drawTabs renders the tab bar on rows 0 and 1, scrolled so the active tab
+// shows. Inactive tabs are grey blocks; the active tab is drawn as an open
+// box whose bottom joins the text area:
+//
+//	  alpha │ beta │ gamma
+//	────────┘      └────────
+func (a *App) drawTabs(s api.Screen, w int) {
+	docs := a.WS.Docs()
+	active := a.WS.Active()
+	labels := make([]string, len(docs))
+	widths := make([]int, len(docs))
+	for i, d := range docs {
+		l := " " + d.Title()
+		if d.Unsaved() {
+			l += " •"
+		}
+		l += " "
+		labels[i] = l
+		widths[i] = min(displaywidth.String(l), maxTabCells) + 1 // +1: gap or edge
+	}
+	widths[active]++ // the active tab has an edge on both sides
+	// Drop tabs from the left until the active one fits.
+	start := 0
+	for start < active {
+		total := 0
+		for i := start; i <= active; i++ {
+			total += widths[i]
+		}
+		if total <= w-1 {
+			break
+		}
+		start++
+	}
+	openFrom, openTo := -1, -1 // columns of the active tab's edges
+	x := 1                     // a leading rule cell, so the active tab's corner always has a line to join
+	for i := start; i < len(docs) && x < w; i++ {
+		if i == active {
+			openFrom = x
+			x += putString(s, x, 0, "│", w, api.StyleDim)
+			x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTabActive)
+			openTo = x
+			x += putString(s, x, 0, "│", w, api.StyleDim)
+			continue
+		}
+		if i > start && i != active+1 {
+			x++ // gap between grey blocks
+		}
+		x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTab)
+	}
+	for x := 0; x < w; x++ {
+		switch {
+		case x == openFrom:
+			s.SetCell(x, 1, "┘", api.StyleDim)
+		case x == openTo:
+			s.SetCell(x, 1, "└", api.StyleDim)
+		case x > openFrom && x < openTo:
+			// open under the active tab
+		default:
+			s.SetCell(x, 1, "─", api.StyleDim)
+		}
+	}
+}
+
+// --- palette ---
+
+// listCommands is Commands, reached through a variable to break the
+// initialization cycle registry -> appCommands -> openPalette -> registry.
+var listCommands func() []Command
+
+func init() { listCommands = Commands }
+
+// maxRecent is how many recently run commands the palette lists first.
+const maxRecent = 5
+
+// paletteCommands lists the commands for the palette: the recently run ones
+// first (newest first), then the rest by title, so categories group together
+// ("Edit: …", "File: …"). Commands whose key every supported terminal sends
+// are Quiet: hidden from the full list, found by typing (D-48).
+func (a *App) paletteCommands() []palette.Item {
+	cmds := listCommands()
+	byID := make(map[string]Command, len(cmds))
+	for _, c := range cmds {
+		byID[c.ID] = c
+	}
+	item := func(c Command) palette.Item {
+		return palette.Item{ID: c.ID, Title: c.Title, Hint: KeyHint(c.ID), Quiet: quietCommand(c.ID)}
+	}
+	var items []palette.Item
+	seen := map[string]bool{}
+	for _, id := range a.recent {
+		if c, ok := byID[id]; ok {
+			it := item(c)
+			it.Quiet = false // you ran it from here: keep it in reach
+			items = append(items, it)
+			seen[id] = true
+		}
+	}
+	rest := make([]palette.Item, 0, len(cmds))
+	for _, c := range cmds {
+		if !seen[c.ID] {
+			rest = append(rest, item(c))
+		}
+	}
+	sort.SliceStable(rest, func(i, j int) bool { return rest[i].Title < rest[j].Title })
+	return append(items, rest...)
+}
+
+// quietCommand reports whether a command is left out of the palette's full
+// list: plain cursor moves, the typing keys, and Go to Tab N (go-anywhere
+// lists the tabs). Selection commands stay, since Terminal.app cannot send
+// some Shift keys (D-32).
+func quietCommand(id string) bool {
+	switch {
+	case strings.HasPrefix(id, "cursor."), strings.HasPrefix(id, "tab.goto-"):
+		return true
+	}
+	switch id {
+	case "edit.backspace", "edit.delete", "edit.newline", "edit.tab", "palette.commands":
+		return true
+	}
+	return false
+}
+
+// noteRecent records a command run from the palette, newest first.
+func (a *App) noteRecent(id string) {
+	out := []string{id}
+	for _, r := range a.recent {
+		if r != id && len(out) < maxRecent {
+			out = append(out, r)
+		}
+	}
+	a.recent = out
+}
+
+// openPalette shows the palette over the editor, starting with query ("" for
+// go-anywhere, ">" for commands).
+func (a *App) openPalette(query string) {
+	p := palette.New(a.paletteCommands())
+	docs := a.WS.Docs()
+	tabs := make([]palette.Item, len(docs))
+	for i, d := range docs {
+		n := strconv.Itoa(i + 1)
+		tabs[i] = palette.Item{ID: strconv.Itoa(i), Title: d.Title(), Hint: KeyHint("tab.goto-" + n)}
+	}
+	p.SetTabs(tabs)
+	p.Reset(query)
+	a.pal = p
+}
+
+// paletteKey feeds a key to the open palette and acts on its result. The
+// palette closes before a command runs, so a command may open another overlay.
+func (a *App) paletteKey(ev api.KeyEvent) Action {
+	r := a.pal.HandleKey(ev)
+	switch r.Kind {
+	case palette.Close:
+		a.pal = nil
+	case palette.Run:
+		a.pal = nil
+		if r.Command {
+			a.noteRecent(r.ID)
+			return a.RunCommand(r.ID)
+		}
+		if i, err := strconv.Atoi(r.ID); err == nil {
+			a.WS.Activate(i)
+		}
+	}
+	return ActionNone
+}
+
+// --- prompts ---
+
+func (a *App) promptOpen() {
+	start := a.cwd
+	if !strings.HasSuffix(start, string(filepath.Separator)) {
+		start += string(filepath.Separator)
+	}
+	a.prompt = newPrompt("Open:", start, true, func(path string) {
+		if _, err := a.WS.OpenFile(path); err != nil {
+			a.WS.Status = "Cannot open: " + err.Error()
+		}
+	})
+}
+
+func (a *App) promptSaveAs() {
+	d := a.WS.ActiveDoc()
+	first := ""
+	if d.Kind == app.Scratch {
+		first = d.Title()
+		if first == "(empty)" {
+			first = ""
+		}
+	}
+	var def string
+	if d.Kind == app.File {
+		def = d.Path
+	} else {
+		def = app.SuggestPath(a.cwd, first, d.Ext)
+	}
+	a.prompt = newPrompt("Save as:", def, true, func(path string) {
+		a.finishSaveAs(d, a.WS.SaveAs(d, path), path)
+	})
+}
+
+// finishSaveAs reports the outcome of a Save As. An existing destination
+// opens an overwrite question instead; answering y overwrites, but only if
+// the file is still the one that was asked about.
+func (a *App) finishSaveAs(d *app.Doc, err error, path string) {
+	var exists *app.DestExistsError
+	switch {
+	case err == nil:
+	case errors.As(err, &exists):
+		a.prompt = newConfirm(exists.Path+" exists. Overwrite? (y/N)", func() {
+			if err := a.WS.SaveAsOverwrite(d, path, exists.Stamp); err != nil {
+				a.WS.Status = "Cannot save as: " + err.Error()
+			}
+		})
+	default:
+		a.WS.Status = "Cannot save as: " + err.Error()
+	}
+}
+
+// saveActive is File: Save. A scratch whose file was deleted on disk asks
+// first; the status line shows it as [deleted on disk].
+func (a *App) saveActive() {
+	d := a.WS.ActiveDoc()
+	if d.Kind == app.Scratch && d.Missing() {
+		a.prompt = newConfirm("Deleted on disk. Save it again? (y/N)", func() { a.WS.Save(d) })
+		return
+	}
+	a.WS.Save(d)
+}
+
+// deleteActiveFile is File: Delete…: it asks, then deletes the real file.
+func (a *App) deleteActiveFile() {
+	d := a.WS.ActiveDoc()
+	path, ok := a.WS.PrepareDeleteFile(d)
+	if !ok {
+		return
+	}
+	a.prompt = newConfirm("Delete "+path+"? (y/N)", func() { a.WS.DeleteFile(d) })
+}
+
+func (a *App) promptSetLanguage() {
+	d := a.WS.ActiveDoc()
+	if d.Kind != app.Scratch {
+		a.WS.SetLanguage(d, "") // reports the file-tab message
+		return
+	}
+	a.prompt = newPrompt("Language (extension):", strings.TrimPrefix(d.Ext, "."), false, func(ext string) {
+		a.WS.SetLanguage(d, ext)
+	})
+}
+
+func (a *App) revealPool() {
+	root := a.WS.Pool().Root()
+	a.WS.Status = "Pool: " + root
+	if a.RevealFolder != nil {
+		a.RevealFolder(root)
+	}
+}
+
+// --- commands ---
+
+func appCommands() []Command {
+	on := func(f func(*App)) func(*Editor) {
+		return func(e *Editor) {
+			if e.app != nil {
+				f(e.app)
+			}
+		}
+	}
+	cmds := []Command{
+		{"palette.go", "Palette: Go to Anywhere", on(func(a *App) { a.openPalette("") })},
+		{"palette.commands", "Palette: Show All Commands", on(func(a *App) { a.openPalette(">") })},
+		{"tab.new", "Tab: New Scratch", on(func(a *App) { a.WS.NewScratch() })},
+		{"tab.close", "Tab: Close", on(func(a *App) { a.WS.CloseTab(a.WS.ActiveDoc()) })},
+		{"tab.next", "Tab: Next", on(func(a *App) { a.WS.Next() })},
+		{"tab.prev", "Tab: Previous", on(func(a *App) { a.WS.Prev() })},
+		{"file.open", "File: Open…", on((*App).promptOpen)},
+		{"file.save", "File: Save", on((*App).saveActive)},
+		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
+		{"file.delete", "File: Delete…", on((*App).deleteActiveFile)},
+		{"scratch.delete", "Scratch: Delete (Move to Trash)", on(func(a *App) { a.WS.DeleteScratch(a.WS.ActiveDoc()) })},
+		{"scratch.set-language", "Scratch: Set Language…", on((*App).promptSetLanguage)},
+		{"app.reveal-pool", "PAD: Reveal Pool Folder", on((*App).revealPool)},
+	}
+	for n := 1; n <= 9; n++ {
+		i := n - 1
+		cmds = append(cmds, Command{
+			"tab.goto-" + string(rune('0'+n)), "Tab: Go to Tab " + string(rune('0'+n)),
+			on(func(a *App) { a.WS.Activate(i) }),
+		})
+	}
+	return cmds
+}
