@@ -180,6 +180,7 @@ func (ws *Workspace) loadScratch(id string) (*Doc, error) {
 	}
 	d := ws.newDoc(buf, Scratch)
 	d.ID, d.Ext, d.stamp = s.ID, s.Ext, st
+	d.Label, d.Pinned = s.Label, s.Pinned
 	return d, nil
 }
 
@@ -811,6 +812,7 @@ func (ws *Workspace) retryLater(d *Doc) {
 func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 	data, ver := d.Buf.Bytes(), d.Buf.Version()
 	id, ext, last := d.ID, d.Ext, d.stamp
+	label, pinned := d.Label, d.Pinned
 	p := ws.pool
 	return func() func() {
 		var (
@@ -821,9 +823,9 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 		)
 		switch {
 		case id == "":
-			sc, st, err = p.Create(ext, data)
+			sc, st, err = p.CreateIn(label, ext, data)
 		case restore:
-			res, err = p.Restore(id, ext, data)
+			res, err = p.RestoreIn(id, label, pinned, ext, data)
 		default:
 			res, err = p.Save(id, data, last)
 		}
@@ -834,7 +836,7 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 			// Our text is in the conflict copy. Continue it in a brand-new
 			// scratch so the externally changed file is never written by us;
 			// drop the conflict copy only once the new file reads back equal.
-			if sc2, st2, cerr := p.Create(ext, data); cerr == nil {
+			if sc2, st2, cerr := p.CreateIn(label, ext, data); cerr == nil {
 				if got, _, rerr := store.Read(sc2.Path); rerr == nil && bytes.Equal(got, data) {
 					moved, movedStamp, moveOK = sc2, st2, true
 					_ = os.Remove(res.ConflictPath)
@@ -856,7 +858,7 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 				d.missing = true
 				ws.setStatus("Scratch file was deleted elsewhere — Ctrl+S to re-save")
 			case res.Conflict && moveOK:
-				d.ID, d.stamp, d.persisted, d.missing, d.halted = moved.ID, movedStamp, ver, false, false
+				d.ID, d.Pinned, d.stamp, d.persisted, d.missing, d.halted = moved.ID, false, movedStamp, ver, false, false
 				ws.setStatus("Changed elsewhere: your text continues in a new scratch; the other version is kept")
 			case res.Conflict:
 				d.halted, d.persisted = true, ver
