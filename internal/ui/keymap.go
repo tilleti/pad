@@ -68,6 +68,7 @@ func buildKeymap() []Binding {
 	add(api.KeyRune, "v", ctrl, "edit.paste")
 	add(api.KeyRune, "p", ctrl, "palette.go")
 	add(api.KeyF1, "", 0, "palette.commands")
+	add(api.KeyF10, "", 0, "menu.open")
 
 	add(api.KeyRune, "n", ctrl, "tab.new")
 	add(api.KeyRune, "w", ctrl, "tab.close")
