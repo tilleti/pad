@@ -453,9 +453,7 @@ func timeSearch(a *App, query string) (first, total time.Duration, matches int) 
 }
 
 func TestSearchFiles5000Performance(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds 5 000 files")
-	}
+	perfOnly(t)
 	a := perfSearchApp(t)
 	firstLimit, totalLimit := 200*time.Millisecond, 2*time.Second
 	if raceEnabled {
