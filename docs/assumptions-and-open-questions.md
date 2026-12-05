@@ -229,3 +229,26 @@ Owner request after dogfooding Phase 2. D-45 left vertical tabs as a possible Ph
 - **Whole-text lexing**: the text is always lexed in one pass on one worker, so multi-line constructs are always coloured right. Chroma does about 1.3 MB/s, so 1 MiB takes 0.6-1.0 s depending on how token-dense the code is (target: under 1 s, D-69); the UI never waits for it.
 - **Toggle**: "View: Toggle Syntax Highlighting" is per tab, on by default, and not saved in the session (a restart turns it on again), like the word wrap toggle's per-tab status.
 - **Colours need terminals with ANSI colour**: no fallback for monochrome terminals.
+
+## Local history: behavior chosen in Phase 3 work item 2 (not yet confirmed)
+
+The store is `internal/history`; the triggers are in `internal/app/history.go`. P3-3, P3-4 and P3-5 (D-68) are implemented as written; these are the details the spec left open.
+
+1. **Where the reason lives.** The first line of every `.snap` file is a header `pad-snapshot 1 reason=<reason>`; the text follows byte for byte. Reasons: `opened`, `idle`, `saved`, `promoted`, `before-reload`, `before-restore`, `before-replace`. The file name stays exactly `<unix-ns>-<4 chars>.snap`. Files without the header (hand-made) still list and read, with no reason.
+2. **Dedupe** compares only with the newest snapshot of the key (going back to an older text is stored again). Empty text is not stored as an `opened` snapshot.
+3. **Idle rule.** An idle snapshot is taken 30 s after the last edit, and at most 2 min after the previous *idle* snapshot of that tab (an opened/saved snapshot does not delay it). A tab restored from a recovery copy counts as edited only from its next edit.
+4. **Scratches with no ID yet** (never written) have no history key, so nothing is stored for them until autosave gives them an ID; their first explicit save stores a `saved` snapshot once the ID exists. A before-replace or before-reload on such a tab stores nothing.
+5. **Read-only buffers** (invalid UTF-8) are never snapshotted.
+6. **Snapshots are best effort.** A failed history write is not reported to the user (the text is still in the buffer and on disk). All history disk work runs on worker goroutines; snapshot times are taken on the UI goroutine, so names follow the order of events.
+7. **Save As** of a scratch renames its history folder to the new file key (merging into an existing folder for that path) and then adds a `promoted` snapshot. Save As of a file tab stores a `saved` snapshot under the new path's key; the old path keeps its history.
+8. **Retention.** Age is judged from the time in the file name, not the file's mtime. The pool cap measures bytes on disk (header included). A key whose last snapshot is pruned loses its folder and `meta.json`. Pruning runs once at startup and then every hour of the workspace clock, and its next run is part of `Workspace.NextDeadline`, so an idle editor wakes once an hour.
+9. **Not done here:** the Restore Previous Version UI, and the calls to `Snapshot` before reload and before restore (they belong to the file-watching and restore work items).
+
+## Editor in a rectangle: choices in Phase 3 work item 6 (not yet confirmed)
+
+1. `rect{x, y, w, h}` and `layout{tabs, text}` live in `internal/ui/layout.go`; `App.Draw` computes the layout once per frame (`computeLayout`) and everything reads `App.lay`. The editor rect includes the editor's status line; the find bar and search overlays sit inside it.
+2. Drawing code is not rewritten to add an x offset. A `subScreen` view (`view(s, r)`) shifts coordinates by the rect's corner and clips to it (a wide character that would spill past the right edge is dropped). The editor, find bar, search overlays and tab bar draw in their own rect's coordinates; hit areas that code records (the search overlay's) are therefore rect-local, and mouse events are translated into them.
+3. Mouse mapping uses the editor's rect (`Editor.rect`): clicks outside it are not text clicks; dragging left of it selects to the line start.
+4. Tab hits are `{x0, x1, y, i}` in screen coordinates, and the ≡ button is `App.menuBtn` (a rect), so a vertical list can record one hit per row with the same x0/x1. `App.menuX0` is kept as the button's column for existing tests.
+5. The palette, picker, prompt and ≡ menu stay screen-centred/right-aligned; the menu drops below the tab bar's last row.
+6. Tests set a different layout with the unexported `App.layoutHook`; no setting or command exists.

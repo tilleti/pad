@@ -37,7 +37,10 @@ type App struct {
 	// Mouse state (mouse.go). tabHits and menuX0 are the tab bar's layout as
 	// of the last Draw; menuX0 is 0 when the ≡ button is not drawn.
 	tabHits      []tabHit
-	menuX0       int
+	menuX0       int  // screen column of the ≡ button (0 when not drawn); the same as menuBtn.x
+	menuBtn      rect // the ≡ button's cells (zero size when not drawn)
+	lay          layout
+	layoutHook   func(w, h int) layout // tests only: replaces computeLayout
 	click        lastClick
 	mouseApplied bool // whether the screen's mouse reporting is on (it starts off)
 
@@ -177,7 +180,8 @@ func (a *App) Draw(s api.Screen) {
 	if w <= 0 || h <= headerRows {
 		return
 	}
-	a.drawTabs(s, w)
+	a.lay = a.computeLayout(w, h)
+	a.drawTabs(s, a.lay.tabs)
 	d := a.WS.ActiveDoc()
 	e := a.active()
 	e.Title = d.Title()
@@ -190,14 +194,17 @@ func (a *App) Draw(s api.Screen) {
 	if !e.wrapToggled {
 		e.Wrap = wrapByDefault(d)
 	}
-	a.findPrepare(e, h)
+	a.findPrepare(e, a.lay.text.h)
 	a.synPrepare(e, d)
-	e.drawAt(s, headerRows, w, h-headerRows)
+	e.drawIn(s, a.lay.text)
 	a.syncViews()
-	a.findDraw(s, w, h)
-	a.fsDraw(s, w, h)
+	// The find bar and the search overlay belong to the editor area: they
+	// draw in the text rect's own coordinates.
+	ts := view(s, a.lay.text)
+	a.findDraw(ts, a.lay.text.w, a.lay.text.h)
+	a.fsDraw(ts, a.lay.text.w, a.lay.text.h)
 	if a.menu != nil {
-		a.menu.draw(s, 1)
+		a.menu.draw(s, a.lay.tabs.y+a.lay.tabs.h-1)
 	} else if a.pal != nil {
 		a.pal.Draw(s)
 	} else if a.pick != nil {
@@ -235,20 +242,23 @@ func (a *App) notice(d *app.Doc) string {
 
 const maxTabCells = 28
 
-// drawTabs renders the tab bar on rows 0 and 1, scrolled so the active tab
+// drawTabs renders the tab bar into r (its first row holds the tabs, the second
+// the rule), scrolled so the active tab
 // shows. Inactive tabs are grey blocks; the active tab is drawn as an open
 // box whose bottom joins the text area:
 //
 //	  alpha │ beta │ gamma
 //	────────┘      └────────
-func (a *App) drawTabs(s api.Screen, w int) {
+func (a *App) drawTabs(s api.Screen, r rect) {
+	s = view(s, r) // draw in the bar's own coordinates
+	w := r.w
 	// The rightmost cells hold the ≡ button (D-62) when there is room; tabs
 	// use the rest.
 	full := w
-	a.tabHits, a.menuX0 = a.tabHits[:0], 0
+	a.tabHits, a.menuX0, a.menuBtn = a.tabHits[:0], 0, rect{}
 	if w >= 12 {
 		w -= menuWidth
-		a.menuX0 = w
+		a.menuX0, a.menuBtn = r.x+w, rect{r.x + w, r.y, menuWidth, 1}
 		s.SetCell(w, 0, " ", api.StyleTab)
 		s.SetCell(w+1, 0, "≡", api.StyleTab)
 		s.SetCell(w+2, 0, " ", api.StyleTab)
@@ -292,7 +302,7 @@ func (a *App) drawTabs(s api.Screen, w int) {
 			x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTabActive)
 			openTo = x
 			x += putString(s, x, 0, "│", w, api.StyleDim)
-			a.tabHits = append(a.tabHits, tabHit{openFrom, x, i})
+			a.tabHits = append(a.tabHits, tabHit{r.x + openFrom, r.x + x, r.y, i})
 			continue
 		}
 		if i > start && i != active+1 {
@@ -300,7 +310,7 @@ func (a *App) drawTabs(s api.Screen, w int) {
 		}
 		x0 := x
 		x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTab)
-		a.tabHits = append(a.tabHits, tabHit{x0, x, i})
+		a.tabHits = append(a.tabHits, tabHit{r.x + x0, r.x + x, r.y, i})
 	}
 	for x := 0; x < full; x++ {
 		switch {

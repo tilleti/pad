@@ -56,7 +56,7 @@ type Editor struct {
 	syn     *synState   // syntax highlighting, nil until the App sets it up (syntax.go)
 	synOff  bool        // the user turned highlighting off for this tab
 	curSyn  lineSyn     // the line being drawn, see synStyle
-	textY0  int         // screen row of the text area's first row as of the last Draw
+	rect    rect        // screen cells this editor (text and status line) occupied at the last Draw
 
 	// pinned: the wheel scrolled the view away from the cursor, so Draw must
 	// not scroll it back. Any key, paste, command or click clears it.
@@ -189,7 +189,16 @@ func (e *Editor) ensureVisible() {
 func (e *Editor) Draw(s api.Screen) {
 	w, h := s.Size()
 	s.Clear()
+	e.rect = rect{0, 0, w, h}
 	e.drawAt(s, 0, w, h)
+}
+
+// drawIn renders the editor into rect r of s: text, then the status line on
+// the rect's last row. The drawing code below works in the rect's own
+// coordinates (column 0, row 0 is its corner); view does the shifting.
+func (e *Editor) drawIn(s api.Screen, r rect) {
+	e.rect = r
+	e.drawAt(view(s, r), 0, r.w, r.h)
 }
 
 // drawAt renders the editor in rows y0..y0+h-1 of s: text, then the status
@@ -199,7 +208,6 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 		return
 	}
 	e.viewW, e.viewH = w, max(h-1-e.reserve, 0)
-	e.textY0 = y0
 	if e.pinned {
 		e.clampScroll()
 	} else {
