@@ -29,11 +29,12 @@ type App struct {
 	scrH   int
 	pick   *picker // non-nil while the Ctrl+O folder picker is open
 	clip   Clipboard
-	cwd    string      // folder Save As and Open start from
-	recent []string    // command IDs last run from the palette, newest first
-	any    *anywhere   // go-anywhere results (anywhere.go)
-	fsrch  *fileSearch // the search-in-files overlay while open (filesearch.go)
-	fsLast *fileSearch // the last search, for Search: Show Last Results
+	cwd    string       // folder Save As and Open start from
+	recent []string     // command IDs last run from the palette, newest first
+	any    *anywhere    // go-anywhere results (anywhere.go)
+	fsrch  *fileSearch  // the search-in-files overlay while open (filesearch.go)
+	rv     *restoreView // the Restore Previous Version overlay while open (restore.go)
+	fsLast *fileSearch  // the last search, for Search: Show Last Results
 
 	// Mouse state (mouse.go). tabHits and menuX0 are the tab bar's layout as
 	// of the last Draw; menuX0 is 0 when the ≡ button is not drawn.
@@ -81,6 +82,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			if p.handleKey(ev) && a.prompt == p {
 				a.prompt = nil
 			}
+		} else if a.rv != nil {
+			act = a.restoreKey(ev)
 		} else if a.fsrch != nil {
 			act = a.fsKey(ev)
 		} else if a.find.bar != nil {
@@ -100,6 +103,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.pick.handlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
+		} else if a.rv != nil {
+			a.restorePaste(ev.Text)
 		} else if a.fsrch != nil {
 			a.fsrch.paste(ev.Text)
 		} else if a.find.bar != nil {
@@ -112,6 +117,7 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.WS.FocusLost()
 		} else {
 			a.refreshListings()
+			a.WS.CheckExternal() // files may have changed while we were away
 		}
 	case api.ResizeEvent:
 		// Draw reads the size from the screen.
@@ -171,6 +177,7 @@ func (a *App) Draw(s api.Screen) {
 	ts := view(s, fr)
 	a.findDraw(ts, fr.w, fr.h)
 	a.fsDraw(ts, fr.w, fr.h)
+	a.rvDraw(ts, fr.w, fr.h)
 	if a.menu != nil {
 		a.menu.draw(s, a.lay.tabs.y+a.lay.tabs.h-1)
 	} else if a.pal != nil {
@@ -202,6 +209,9 @@ func (a *App) notice(d *app.Doc, focused bool) string {
 	}
 	if d.Missing() {
 		parts = append(parts, "[deleted on disk]")
+	}
+	if d.ChangedOnDisk() && !d.Missing() {
+		parts = append(parts, "[changed on disk]")
 	}
 	if focused && a.WS.Status != "" {
 		parts = append(parts, a.WS.Status)
@@ -520,6 +530,8 @@ func appCommands() []Command {
 		{"file.save", "File: Save", on((*App).saveActive)},
 		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
 		{"file.delete", "File: Delete…", on((*App).deleteActiveFile)},
+		{"file.reload", "File: Reload from Disk", on(func(a *App) { a.WS.ReloadFromDisk(a.WS.ActiveDoc()) })},
+		{"file.keep-mine", "File: Keep Mine as Conflict Copy", on(func(a *App) { a.WS.KeepMine(a.WS.ActiveDoc()) })},
 		{"scratch.delete", "Scratch: Delete (Move to Trash)", on(func(a *App) { a.WS.DeleteScratch(a.WS.ActiveDoc()) })},
 		{"scratch.set-label", "Scratch: Set Label…", on((*App).promptSetLabel)},
 		{"scratch.pin", "Scratch: Toggle Pin", on(func(a *App) { a.WS.TogglePin(a.WS.ActiveDoc()) })},
