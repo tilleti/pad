@@ -50,7 +50,7 @@ Implementation choices awaiting owner confirmation are in `docs/assumptions-and-
 
 1. Owner: dogfood the `phase-2` build (criterion 8). Build it with `go build -o pad ./cmd/pad` on the `phase-2` branch.
 2. Owner: confirm or change the Phase 2 choices in `docs/assumptions-and-open-questions.md`.
-3. Agent: fix what dogfooding finds; then merge `phase-2` into `main` and write the Phase 3 spec.
+3. Agent: fix what dogfooding finds; then merge `phase-2` into `main` and write the Phase 3 spec. Owner dogfooding 2026-12-05 found no issues; the one request, vertical tabs (left or right), is scheduled for Phase 3 after split panes (D-66).
 
 ## Open questions still pending
 
