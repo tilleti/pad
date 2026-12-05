@@ -25,6 +25,9 @@ const (
 	AutosaveDelay = 750 * time.Millisecond
 	// AutosaveMax caps the wait while the user keeps typing.
 	AutosaveMax = 5 * time.Second
+	// AutosaveFileMax is the largest real file that autosaves (P3-2); bigger
+	// ones keep recovery copies and Ctrl+S.
+	AutosaveFileMax = 10 << 20
 	// SessionDelay debounces session.json writes for cursor and scroll moves.
 	SessionDelay = time.Second
 )
@@ -694,10 +697,23 @@ func (ws *Workspace) pending(d *Doc) bool {
 			return true
 		}
 		if d.Buf.Dirty() {
-			return v != d.persisted
+			// An autosaving file is pending until the file itself is
+			// written; otherwise the recovery copy for this version is
+			// enough.
+			return ws.autosaves(d) || v != d.persisted
 		}
 		return d.hasRecovery // clean again: drop the recovery copy
 	}
+}
+
+// autosaves reports whether real file d is written by autosave right now
+// (P3-2). Not autosaved, so they keep recovery copies: read-only buffers,
+// files over 10 MiB, a buffer marked [changed on disk] (the user decides with
+// Reload or Keep Mine), and a file deleted behind our back. Scratches always
+// autosave and never come here.
+func (ws *Workspace) autosaves(d *Doc) bool {
+	return d.Kind == File && ws.AutosaveFiles() && d.Path != "" &&
+		!d.Buf.ReadOnly() && !d.changed && !d.missing && d.stamp.Size <= AutosaveFileMax
 }
 
 // deadline is when d's next background write is due.
@@ -850,7 +866,9 @@ func (ws *Workspace) taskFor(d *Doc) task {
 	}
 	switch {
 	case explicit:
-		return ws.fileSaveTask(d, restore)
+		return ws.fileSaveTask(d, restore, true)
+	case d.Buf.Dirty() && ws.autosaves(d):
+		return ws.fileSaveTask(d, false, false)
 	case d.Buf.Dirty():
 		return ws.recoveryWriteTask(d)
 	}
@@ -929,7 +947,10 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 	}
 }
 
-func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
+// fileSaveTask writes real file d. explicit is Ctrl+S (it reports "Saved");
+// otherwise it is an autosave, which is silent on success and takes no
+// "saved" history snapshot (idle snapshots cover autosaves, P3-4).
+func (ws *Workspace) fileSaveTask(d *Doc, restore, explicit bool) task {
 	data, ver := d.Buf.Bytes(), d.Buf.Version()
 	path, last, sd := d.Path, d.stamp, ws.stateDir
 	return func() func() {
@@ -953,6 +974,9 @@ func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
 			switch {
 			case err != nil:
 				ws.setStatus("Save failed: %v", err)
+				if !explicit {
+					ws.retryLater(d)
+				}
 			case res.Missing:
 				d.missing = true
 				ws.setStatus("File was deleted elsewhere — Ctrl+S to re-save")
@@ -971,7 +995,9 @@ func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
 				if d.Buf.Version() == ver {
 					d.Buf.MarkSaved()
 				}
-				ws.setStatus("Saved %s", filepath.Base(path))
+				if explicit {
+					ws.setStatus("Saved %s", filepath.Base(path))
+				}
 			}
 		}
 	}

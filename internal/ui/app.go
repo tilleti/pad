@@ -213,6 +213,9 @@ func (a *App) notice(d *app.Doc, focused bool) string {
 	if d.ChangedOnDisk() && !d.Missing() {
 		parts = append(parts, "[changed on disk]")
 	}
+	if d.Kind == app.File && !a.WS.AutosaveFiles() {
+		parts = append(parts, "[autosave off]") // Ctrl+S saves (P3-2)
+	}
 	if focused && a.WS.Status != "" {
 		parts = append(parts, a.WS.Status)
 	}
@@ -497,6 +500,20 @@ func (a *App) promptSetLabel() {
 	a.prompt = p
 }
 
+// toggleFileAutosave is File: Toggle Autosave for Files (P3-2).
+func (a *App) toggleFileAutosave() {
+	on := !a.WS.AutosaveFiles()
+	if err := a.WS.SetAutosaveFiles(on); err != nil {
+		a.WS.Status = "Could not save the autosave setting: " + err.Error()
+		return
+	}
+	if on {
+		a.WS.Status = "Autosave for files on"
+	} else {
+		a.WS.Status = "Autosave for files off: Ctrl+S saves; unsaved changes keep recovery copies"
+	}
+}
+
 func (a *App) revealPool() {
 	root := a.WS.Pool().Root()
 	a.WS.Status = "Pool: " + root
@@ -532,6 +549,7 @@ func appCommands() []Command {
 		{"file.delete", "File: Delete…", on((*App).deleteActiveFile)},
 		{"file.reload", "File: Reload from Disk", on(func(a *App) { a.WS.ReloadFromDisk(a.WS.ActiveDoc()) })},
 		{"file.keep-mine", "File: Keep Mine as Conflict Copy", on(func(a *App) { a.WS.KeepMine(a.WS.ActiveDoc()) })},
+		{"file.autosave", "File: Toggle Autosave for Files", on((*App).toggleFileAutosave)},
 		{"scratch.delete", "Scratch: Delete (Move to Trash)", on(func(a *App) { a.WS.DeleteScratch(a.WS.ActiveDoc()) })},
 		{"scratch.set-label", "Scratch: Set Label…", on((*App).promptSetLabel)},
 		{"scratch.pin", "Scratch: Toggle Pin", on(func(a *App) { a.WS.TogglePin(a.WS.ActiveDoc()) })},
