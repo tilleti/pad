@@ -73,15 +73,18 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 	e := a.active()
 	switch ev.Button {
 	case api.MouseWheelUp, api.MouseWheelDown:
+		n := wheelStep
+		if ev.Button == api.MouseWheelUp {
+			n = -n
+		}
+		if a.sideWheel(ev.X, ev.Y, n) {
+			return ActionNone // over the side tab list: scroll it, keep the active tab
+		}
 		// The wheel scrolls the pane under the pointer, focused or not.
 		if p := a.panes.at(ev.X, ev.Y); p != nil {
 			e = a.paneEditor(p, p.doc)
 		}
 		if e.inText(ev.X, ev.Y) {
-			n := wheelStep
-			if ev.Button == api.MouseWheelUp {
-				n = -n
-			}
 			e.scrollWheel(n)
 		}
 	case api.MouseLeft:

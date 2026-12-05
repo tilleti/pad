@@ -23,6 +23,7 @@ type prefsFile struct {
 	NoFileSave   bool    `json:"files_autosave_off,omitempty"` // P3-2: true = real files do not autosave
 	SearchFolder string  `json:"search_folder,omitempty"`      // "" = the launch folder
 	CurrentLabel *string `json:"current_label,omitempty"`      // nil = guess from the launch folder; "" = none
+	TabsPos      string  `json:"tabs_pos,omitempty"`           // P3-10: "" or "top", "left", "right"
 }
 
 // prefsData is the in-memory copy of prefsFile.
@@ -31,6 +32,7 @@ type prefsData struct {
 	filesManual  bool // real files do not autosave (P3-2); the default is that they do
 	searchFolder string
 	curLabel     *string
+	tabsPos      string // "" = top
 }
 
 func (ws *Workspace) prefsPath() string { return filepath.Join(ws.stateDir, prefsName) }
@@ -44,13 +46,13 @@ func (ws *Workspace) loadPrefs() {
 	if json.Unmarshal(data, &pf) != nil {
 		return // unreadable: keep the defaults
 	}
-	ws.prefs = prefsData{mouseOff: pf.MouseOff, filesManual: pf.NoFileSave, searchFolder: pf.SearchFolder, curLabel: pf.CurrentLabel}
+	ws.prefs = prefsData{mouseOff: pf.MouseOff, filesManual: pf.NoFileSave, searchFolder: pf.SearchFolder, curLabel: pf.CurrentLabel, tabsPos: validTabsPos(pf.TabsPos)}
 }
 
 // savePrefs writes every preference. The new values apply even if the write
 // fails; the error is for the caller to show.
 func (ws *Workspace) savePrefs() error {
-	pf := prefsFile{Version: 1, MouseOff: ws.prefs.mouseOff, NoFileSave: ws.prefs.filesManual, SearchFolder: ws.prefs.searchFolder, CurrentLabel: ws.prefs.curLabel}
+	pf := prefsFile{Version: 1, MouseOff: ws.prefs.mouseOff, NoFileSave: ws.prefs.filesManual, SearchFolder: ws.prefs.searchFolder, CurrentLabel: ws.prefs.curLabel, TabsPos: ws.prefs.tabsPos}
 	data, _ := json.Marshal(pf) // plain struct: cannot fail
 	_, err := store.Write(ws.prefsPath(), data, 0o600)
 	return err
@@ -76,6 +78,36 @@ func (ws *Workspace) AutosaveFiles() bool { return !ws.prefs.filesManual }
 // (their recovery copies are removed once the file is written).
 func (ws *Workspace) SetAutosaveFiles(on bool) error {
 	ws.prefs.filesManual = !on
+	return ws.savePrefs()
+}
+
+// Tab bar positions (P3-10, D-66).
+const (
+	TabsTop   = "top"
+	TabsLeft  = "left"
+	TabsRight = "right"
+)
+
+// validTabsPos maps anything unknown (a hand-edited file) to the default.
+func validTabsPos(p string) string {
+	if p == TabsLeft || p == TabsRight {
+		return p
+	}
+	return ""
+}
+
+// TabsPosition reports where this pool's tabs go: TabsTop (the default),
+// TabsLeft or TabsRight. It is read from local state at startup.
+func (ws *Workspace) TabsPosition() string {
+	if p := ws.prefs.tabsPos; p != "" {
+		return p
+	}
+	return TabsTop
+}
+
+// SetTabsPosition records the choice for this pool on this machine.
+func (ws *Workspace) SetTabsPosition(pos string) error {
+	ws.prefs.tabsPos = validTabsPos(pos)
 	return ws.savePrefs()
 }
 
