@@ -131,6 +131,12 @@ const (
 	StyleTabActive          // active tab: bold, editor background
 	StyleMatch              // a find match
 	StyleMatchCurrent       // the current find match
+	StyleKeyword            // syntax highlighting: keyword
+	StyleString             // string
+	StyleComment            // comment
+	StyleNumber             // number
+	StyleType               // type or builtin
+	StylePunct              // punctuation and operators (dim)
 )
 
 // Screen is the surface the UI draws on and reads events from.
