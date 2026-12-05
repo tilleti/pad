@@ -808,7 +808,7 @@ func TestGoAnywhere5000Performance(t *testing.T) {
 	cold := warm(a)
 	files, _, trunc := a.WS.Files()
 	t.Logf("cold cache (pool of 5000 + walk of %d files, truncated=%v): %v", len(files), trunc, cold)
-	limit, coldLimit := 50*time.Millisecond, 2*time.Second
+	limit, coldLimit := perfLimit(50*time.Millisecond), perfLimit(2*time.Second)
 	if raceEnabled {
 		limit, coldLimit = 500*time.Millisecond, 20*time.Second
 	}
