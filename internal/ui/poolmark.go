@@ -14,7 +14,7 @@ func (a *App) SetPoolName(name string) { a.poolName = name }
 // windowTitle is the terminal title: the focused tab's title, then the pool
 // name when there is one.
 func (a *App) windowTitle() string {
-	t := "PAD — " + a.panes.focus.doc.Title()
+	t := "PAD — " + a.WS.ActiveDoc().Title() // the focused pane's tab (syncPanes copies it there)
 	if a.poolName != "" {
 		t += " · " + a.poolName
 	}
