@@ -1,10 +1,10 @@
 # Project status and handoff
 
-Last updated: 2026-11-26. Read this first when resuming; then `docs/decisions.md` and `docs/phase-2.md`.
+Last updated: 2026-12-05. Read this first when resuming; then `docs/decisions.md` and `docs/phase-3.md`.
 
 ## Where we are
 
-**Phases 0 and 1 are done and merged to `main`** (Phase 1 merged 2026-11-25, #21). **Phase 2 is feature-complete on branch `phase-2`** (spec `docs/phase-2.md`, approved as D-63; Ctrl+O picker D-64), awaiting owner dogfooding.
+**Phases 0, 1 and 2 are done and merged to `main`** (Phase 1: 2026-11-25, #21; Phase 2: 2026-12-05, #39). **Phase 3 spec drafted** in `docs/phase-3.md`, awaiting owner approval; branch `phase-3` is cut from `main`. The Phase 2 record below is kept for reference.
 
 Workflow: each work item is a small PR into `phase-2`, merged once CI is green on Windows, macOS and Ubuntu. Coding agents commit locally in their worktrees; the main session reviews, pushes and opens the PRs (pushing is blocked inside agent worktrees). `phase-2` merges to `main` after owner review and dogfooding.
 
@@ -22,7 +22,7 @@ Workflow: each work item is a small PR into `phase-2`, merged once CI is green o
 | 6 | Search in pool and folder: results overlay, scopes, streaming, cancel | Merged (#33) |
 | 7 | Replace across files with a preview; crash test for an interrupted apply | Merged (#34) |
 | 8 | Label and pin commands (Scratch: Set Label…, Toggle Pin) | Merged (#31) |
-| 9 | Docs (README, keybindings, STATUS); CI: run for `phase-*` (#25), timing tests in their own step | This PR |
+| 9 | Docs (README, keybindings, STATUS); CI: run for `phase-*` (#25), timing tests in their own step | Merged (#25, #35, #38) |
 
 **Acceptance criteria** (`docs/phase-2.md`):
 
@@ -33,7 +33,7 @@ Workflow: each work item is a small PR into `phase-2`, merged once CI is green o
 5. Labels and pins as plain folders and filenames, ranked first: met (tests).
 6. Mouse and `≡` menu in mock-terminal tests; mouse can be turned off: met.
 7. Every new action in the palette; performance targets: met. CI timing step (run alone): go anywhere ~10–32 ms per keystroke over 5 000 scratches + 20 000 files (limit 50 ms); search first result ~20–35 ms, full search up to 1.6 s for a regex on CI runners (limit 2 s).
-8. Owner dogfooding: pending.
+8. Owner dogfooding: done 2026-12-05, no issues; one request (vertical tabs) scheduled for Phase 3 (D-66).
 
 Implementation choices awaiting owner confirmation are in `docs/assumptions-and-open-questions.md` (the Phase 2 sections marked "not yet confirmed").
 
@@ -48,9 +48,9 @@ Implementation choices awaiting owner confirmation are in `docs/assumptions-and-
 
 ## Next steps
 
-1. Owner: dogfood the `phase-2` build (criterion 8). Build it with `go build -o pad ./cmd/pad` on the `phase-2` branch.
-2. Owner: confirm or change the Phase 2 choices in `docs/assumptions-and-open-questions.md`.
-3. Agent: fix what dogfooding finds; then merge `phase-2` into `main` and write the Phase 3 spec. Owner dogfooding 2026-12-05 found no issues; the one request, vertical tabs (left or right), is scheduled for Phase 3 after split panes (D-66).
+1. Owner: answer the four questions at the end of `docs/phase-3.md` and approve the spec (it then gets a D-xx entry).
+2. Owner: confirm or change the Phase 2 choices still marked "not yet confirmed" in `docs/assumptions-and-open-questions.md`.
+3. Agent: after approval, start Phase 3 work items 1, 2, 5 and 6 in parallel (PRs into `phase-3`).
 
 ## Open questions still pending
 
