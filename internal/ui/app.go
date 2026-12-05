@@ -19,21 +19,22 @@ import (
 type App struct {
 	WS *app.Workspace
 
-	editors map[*app.Doc]*Editor
-	prompt  *prompt
-	find    findState        // the find bar and its remembered options (find.go)
-	pal     *palette.Palette // non-nil while the palette is open
-	menu    *menu            // non-nil while the ≡ menu is open (menu.go)
-	scrW    int              // screen size at the last Draw (0 before the first)
-	scrH    int
-	pick    *picker // non-nil while the Ctrl+O folder picker is open
-	clip    Clipboard
-	cwd     string       // folder Save As and Open start from
-	recent  []string     // command IDs last run from the palette, newest first
-	any     *anywhere    // go-anywhere results (anywhere.go)
-	fsrch   *fileSearch  // the search-in-files overlay while open (filesearch.go)
-	rv      *restoreView // the Restore Previous Version overlay while open (restore.go)
-	fsLast  *fileSearch  // the last search, for Search: Show Last Results
+	panes  *paneTree // the split panes; one leaf until the first split (panes.go)
+	curEd  *Editor   // the Editor whose cursor the shared buffer holds (see syncPanes)
+	prompt *prompt
+	find   findState        // the find bar and its remembered options (find.go)
+	pal    *palette.Palette // non-nil while the palette is open
+	menu   *menu            // non-nil while the ≡ menu is open (menu.go)
+	scrW   int              // screen size at the last Draw (0 before the first)
+	scrH   int
+	pick   *picker // non-nil while the Ctrl+O folder picker is open
+	clip   Clipboard
+	cwd    string       // folder Save As and Open start from
+	recent []string     // command IDs last run from the palette, newest first
+	any    *anywhere    // go-anywhere results (anywhere.go)
+	fsrch  *fileSearch  // the search-in-files overlay while open (filesearch.go)
+	rv     *restoreView // the Restore Previous Version overlay while open (restore.go)
+	fsLast *fileSearch  // the last search, for Search: Show Last Results
 
 	// Mouse state (mouse.go). tabHits and menuX0 are the tab bar's layout as
 	// of the last Draw; menuX0 is 0 when the ≡ button is not drawn.
@@ -53,27 +54,14 @@ type App struct {
 // NewApp returns an App over ws.
 func NewApp(ws *app.Workspace) *App {
 	cwd, _ := os.Getwd()
-	a := &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
+	a := &App{WS: ws, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
+	a.panes = a.treeFromLayout(ws.RestoredPaneLayout())
 	ws.SetListingChanged(a.listingChanged)
 	return a
 }
 
 // SetClipboard replaces the clipboard (the entry point injects the real one).
 func (a *App) SetClipboard(c Clipboard) { a.clip = c }
-
-// editor returns the Editor for d, creating it on first use.
-func (a *App) editor(d *app.Doc) *Editor {
-	if e, ok := a.editors[d]; ok {
-		return e
-	}
-	e := NewEditor(d.Buf)
-	e.app = a
-	e.scrollY, e.scrollX = d.ScrollY, d.ScrollX
-	a.editors[d] = e
-	return e
-}
-
-func (a *App) active() *Editor { return a.editor(a.WS.ActiveDoc()) }
 
 // HandleEvent processes one terminal event and reports whether to quit.
 func (a *App) HandleEvent(ev api.Event) Action {
@@ -135,7 +123,7 @@ func (a *App) HandleEvent(ev api.Event) Action {
 		// Draw reads the size from the screen.
 	}
 	a.WS.Tick()
-	a.dropClosedEditors()
+	a.syncPanes()
 	a.findSync()
 	return act
 }
@@ -146,32 +134,25 @@ func (a *App) RunCommand(id string) Action {
 	e := a.active()
 	act := e.RunCommand(id)
 	a.WS.Tick()
-	a.dropClosedEditors()
+	a.syncPanes()
 	return act
 }
 
-// dropClosedEditors forgets the Editors of tabs that were closed.
-func (a *App) dropClosedEditors() {
-	if len(a.editors) <= len(a.WS.Docs()) {
-		return
-	}
-	live := map[*app.Doc]bool{}
-	for _, d := range a.WS.Docs() {
-		live[d] = true
-	}
-	for d := range a.editors {
-		if !live[d] {
-			delete(a.editors, d)
+// syncViews copies each tab's scroll position to its Doc so the session
+// records it. The focused pane's view wins when several panes show a tab.
+func (a *App) syncViews() {
+	t := a.panes
+	put := func(p *pane) {
+		for d, e := range p.eds {
+			d.ScrollY, d.ScrollX = e.scrollY, e.scrollX
 		}
 	}
-}
-
-// syncViews copies each editor's scroll position to its Doc so the session
-// records it.
-func (a *App) syncViews() {
-	for d, e := range a.editors {
-		d.ScrollY, d.ScrollX = e.scrollY, e.scrollX
+	for _, p := range t.leaves() {
+		if p != t.focus {
+			put(p)
+		}
 	}
+	put(t.focus)
 }
 
 // headerRows is the height of the tab bar: the tabs, then a rule that opens
@@ -188,28 +169,15 @@ func (a *App) Draw(s api.Screen) {
 	}
 	a.lay = a.computeLayout(w, h)
 	a.drawTabs(s, a.lay.tabs)
-	d := a.WS.ActiveDoc()
-	e := a.active()
-	e.Title = d.Title()
-	e.Tag = ""
-	if d.Kind == app.Scratch && d.Label != "" {
-		e.Tag = "#" + d.Label
-	}
-	e.NoDirty = d.Kind == app.Scratch
-	e.Notice = a.notice(d)
-	if !e.wrapToggled {
-		e.Wrap = wrapByDefault(d)
-	}
-	a.findPrepare(e, a.lay.text.h)
-	a.synPrepare(e, d)
-	e.drawIn(s, a.lay.text)
+	a.drawPanes(s)
 	a.syncViews()
-	// The find bar and the search overlay belong to the editor area: they
-	// draw in the text rect's own coordinates.
-	ts := view(s, a.lay.text)
-	a.findDraw(ts, a.lay.text.w, a.lay.text.h)
-	a.fsDraw(ts, a.lay.text.w, a.lay.text.h)
-	a.rvDraw(ts, a.lay.text.w, a.lay.text.h)
+	// The find bar and the search overlay belong to the focused pane: they
+	// draw in its rect's own coordinates.
+	fr := a.focusRect()
+	ts := view(s, fr)
+	a.findDraw(ts, fr.w, fr.h)
+	a.fsDraw(ts, fr.w, fr.h)
+	a.rvDraw(ts, fr.w, fr.h)
 	if a.menu != nil {
 		a.menu.draw(s, a.lay.tabs.y+a.lay.tabs.h-1)
 	} else if a.pal != nil {
@@ -232,8 +200,9 @@ func wrapByDefault(d *app.Doc) bool {
 	return wrapByDefaultPath(d.Path)
 }
 
-// notice is the status-line text for d: lasting flags, then the last message.
-func (a *App) notice(d *app.Doc) string {
+// notice is the status-line text for d: lasting flags, then the last message
+// (only in the focused pane's status line).
+func (a *App) notice(d *app.Doc, focused bool) string {
 	var parts []string
 	if d.ReadOnly() {
 		parts = append(parts, "[read-only]")
@@ -244,7 +213,7 @@ func (a *App) notice(d *app.Doc) string {
 	if d.ChangedOnDisk() && !d.Missing() {
 		parts = append(parts, "[changed on disk]")
 	}
-	if a.WS.Status != "" {
+	if focused && a.WS.Status != "" {
 		parts = append(parts, a.WS.Status)
 	}
 	return strings.Join(parts, " ")
@@ -546,7 +515,7 @@ func appCommands() []Command {
 			}
 		}
 	}
-	cmds := []Command{
+	cmds := append(paneCommands(), []Command{
 		{"palette.go", "Palette: Go to Anywhere", on(func(a *App) { a.openPalette("") })},
 		{"palette.commands", "Palette: Show All Commands", on(func(a *App) { a.openPalette(">") })},
 		{"menu.open", "Menu: Open", on((*App).openMenu)},
@@ -568,7 +537,7 @@ func appCommands() []Command {
 		{"scratch.pin", "Scratch: Toggle Pin", on(func(a *App) { a.WS.TogglePin(a.WS.ActiveDoc()) })},
 		{"scratch.set-language", "Scratch: Set Language…", on((*App).promptSetLanguage)},
 		{"app.reveal-pool", "PAD: Reveal Pool Folder", on((*App).revealPool)},
-	}
+	}...)
 	for n := 1; n <= 9; n++ {
 		i := n - 1
 		cmds = append(cmds, Command{

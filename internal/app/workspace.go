@@ -60,10 +60,13 @@ type Workspace struct {
 	results  chan func()
 	inflight int
 	sess     sessionState
-	prefs    prefsData    // local preferences, see prefs.go
-	listing  listingState // Ctrl+P lists, see listing.go
-	searches searchLife   // running file searches, see search.go
-	watch    watchState   // fsnotify + external-change checks, see watch.go
+
+	layout         *PaneLayout  // pane layout to save in the session (set by the UI)
+	restoredLayout *PaneLayout  // pane layout read from the last session
+	prefs          prefsData    // local preferences, see prefs.go
+	listing        listingState // Ctrl+P lists, see listing.go
+	searches       searchLife   // running file searches, see search.go
+	watch          watchState   // fsnotify + external-change checks, see watch.go
 
 	hist    *history.Store // local history, see history.go
 	histMu  sync.Mutex     // serializes this process's history writers

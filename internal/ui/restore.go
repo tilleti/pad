@@ -268,8 +268,8 @@ func (a *App) restorePaste(text string) {
 func (a *App) restoreMouse(ev api.MouseEvent) Action {
 	rv := a.rv
 	// The overlay draws in the text rect's own coordinates.
-	ev.X -= a.lay.text.x
-	ev.Y -= a.lay.text.y
+	ev.X -= a.focusRect().x
+	ev.Y -= a.focusRect().y
 	switch {
 	case ev.Button == api.MouseWheelUp:
 		rv.move(-wheelStep)

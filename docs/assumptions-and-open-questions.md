@@ -267,6 +267,20 @@ Choices the P3-1 and P3-13 rows left open. Code: `internal/app/watch.go`.
 5. The palette, picker, prompt and ≡ menu stay screen-centred/right-aligned; the menu drops below the tab bar's last row.
 6. Tests set a different layout with the unexported `App.layoutHook`; no setting or command exists.
 
+## Split panes: behavior chosen in Phase 3 work item 7 (not yet confirmed)
+
+P3-8 is implemented as written (palette and `≡` View menu only; keys are P3-9). Code: `internal/ui/panes.go`. The details the spec left open:
+
+1. **Model.** A binary tree of panes; a leaf shows one document through its own `Editor` (one per pane and document, so going back to a tab in a pane finds its scroll and find state). The Workspace stays the authority for tabs: its active tab is the focused pane's tab, and `App.syncPanes` (run after every event and before drawing) copies the Workspace's active tab into the focused pane. Every way of choosing a tab therefore shows it in the focused pane without knowing about panes.
+2. **Sizes.** "Equal" means equal shares along a direction: three panes split side by side get a third each, not 1/4, 1/4, 1/2. A split across the other direction does not change the width. Left/right gets a one-cell `│` divider; the left pane takes the rounded-down half. A pane's height includes its status line, and the 5-row minimum counts it.
+3. **Refusing a split.** The new layout is computed first; if any pane would be under 20 columns or 5 rows the split is undone and the status line says "Not enough room to split". A terminal that has shrunk below what the tree needs is clipped (zero-size panes are skipped), never an error. Panes are not merged or closed automatically.
+4. **Per-pane cursor.** The cursor lives in the buffer, so two panes on one buffer cannot both use it. The buffer holds the focused pane's cursor; an unfocused pane keeps its own in its `Editor` and the buffer shows it only while that pane is drawn (`Buffer.SwapCursor`, which does not end the undo group). Edits made in the other pane do not move a parked cursor (it is only clamped), so it can end up in a slightly different place relative to the text.
+5. **Status lines.** The focused pane's status line is the grey block style (as inactive tabs); unfocused panes use the dim style. With a single pane nothing changes. The transient status message (`Status`) shows only in the focused pane's line; lasting flags (`[read-only]`) show in each.
+6. **Focus.** Closing a pane moves focus to the first pane of the neighbouring subtree. Focus Next/Previous cycle in tree order (left to right, top to bottom) and wrap. A click on any cell of a pane (text, status line) focuses it; the click then also acts as a normal click if it is in the text. The wheel scrolls the pane under the pointer without moving focus. Moving focus closes an open find bar (it belongs to one pane's editor); the palette, picker, prompts and menu stay screen-level.
+7. **Closing a tab** that several panes show: each of them switches to the tab that becomes active, as one pane does today. A pane whose tab was closed from elsewhere (middle-click on a tab bar entry) does the same.
+8. **Session.** `session.json` gets an optional `layout` tree: splits (`right` or `down`) with two children, panes naming their tab as the session does (scratch ID or file path), and a focus flag. It is omitted for a single pane, so old files restore as one pane and old builds ignore it. A tab that is gone (or a scratch never written) shows the active tab. The focused pane's tab is the session's active tab, and a file named on the command line replaces the focused pane's tab. A layout change is written at once, like a tab-set change.
+9. **Not done here:** resizing panes, moving a tab to another pane by drag, per-pane tab lists (there is one list), per-pane word-wrap defaults beyond the existing per-editor toggle.
+
 ## Restore previous version: behavior chosen in Phase 3 work item 4 (not yet confirmed)
 
 P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.go`, `internal/app/linediff.go`); these are the details the spec leaves open.

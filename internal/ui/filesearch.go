@@ -423,8 +423,8 @@ func (a *App) fsMouse(ev api.MouseEvent) Action {
 	fs := a.fsrch
 	// The overlay draws in the text rect's own coordinates (fsDraw), so its
 	// hit areas are too: move the event there.
-	ev.X -= a.lay.text.x
-	ev.Y -= a.lay.text.y
+	ev.X -= a.focusRect().x
+	ev.Y -= a.focusRect().y
 	if fs.rp.mode != fsResults {
 		return a.fsModeMouse(ev)
 	}
