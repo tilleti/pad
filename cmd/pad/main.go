@@ -60,6 +60,9 @@ func edit(poolFlag string, files []string) (err error) {
 	if err != nil {
 		return err
 	}
+	// The hint is optional: without it changes are found on focus gain and at
+	// save time, so a failure here is not fatal.
+	_ = ws.StartWatching()
 	// Whatever happens below, the final save and lock release must run.
 	defer func() {
 		if serr := ws.Shutdown(); err == nil {

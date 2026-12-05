@@ -61,6 +61,7 @@ type Workspace struct {
 	prefs    prefsData    // local preferences, see prefs.go
 	listing  listingState // Ctrl+P lists, see listing.go
 	searches searchLife   // running file searches, see search.go
+	watch    watchState   // fsnotify + external-change checks, see watch.go
 }
 
 // Start opens the pool, takes the instance lock and builds the workspace: the
@@ -713,6 +714,7 @@ func (ws *Workspace) NextDeadline() (t time.Time, ok bool) {
 // Tick starts every background write that is due. It never blocks on disk.
 func (ws *Workspace) Tick() {
 	ws.Observe()
+	ws.syncWatches()
 	now := ws.clock.Now()
 	for _, d := range ws.docs {
 		if dl, ok := ws.deadline(d, now); ok && !dl.After(now) {
@@ -787,6 +789,7 @@ func (ws *Workspace) Flush() {
 
 // Shutdown flushes and releases the instance lock.
 func (ws *Workspace) Shutdown() error {
+	ws.stopWatching()
 	ws.Flush()
 	return ws.lock.Release()
 }
@@ -867,12 +870,13 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 				ws.setStatus("Scratch file was deleted elsewhere — Ctrl+S to re-save")
 			case res.Conflict && moveOK:
 				d.ID, d.Pinned, d.stamp, d.persisted, d.missing, d.halted = moved.ID, false, movedStamp, ver, false, false
+				d.changed, d.watchPath = false, ""
 				ws.setStatus("Changed elsewhere: your text continues in a new scratch; the other version is kept")
 			case res.Conflict:
 				d.halted, d.persisted = true, ver
 				ws.setStatus("Changed elsewhere: your text is in %s; autosave stopped for this tab", filepath.Base(res.ConflictPath))
 			default:
-				d.stamp, d.persisted, d.missing = res.Stamp, ver, false
+				d.stamp, d.persisted, d.missing, d.changed = res.Stamp, ver, false, false
 				if explicit {
 					ws.setStatus("Saved")
 				}
@@ -911,14 +915,14 @@ func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
 			case res.Conflict:
 				// The tab moves to the conflict copy; the original is never
 				// written by us again.
-				d.Path, d.stamp, d.missing = res.ConflictPath, res.Stamp, false
+				d.Path, d.stamp, d.missing, d.changed = res.ConflictPath, res.Stamp, false, false
 				d.persisted, d.hasRecovery = ver, false
 				if d.Buf.Version() == ver {
 					d.Buf.MarkSaved()
 				}
 				ws.setStatus("Changed elsewhere: saved your version as %s; the original file is untouched", filepath.Base(res.ConflictPath))
 			default:
-				d.stamp, d.missing = res.Stamp, false
+				d.stamp, d.missing, d.changed = res.Stamp, false, false
 				d.persisted, d.hasRecovery = ver, false
 				if d.Buf.Version() == ver {
 					d.Buf.MarkSaved()
