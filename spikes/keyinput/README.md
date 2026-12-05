@@ -29,3 +29,12 @@ table. Results: OK (distinct and as expected), MERGED (arrived as a different
 key), MISSING (nothing arrived), NOT TESTED (quit early). Without `-guided` the
 free-form tester runs as before. `go test ./spikes/keyinput` covers the
 classification logic and a smoke test on tcell's in-memory terminal.
+
+## Split-pane key candidates (Phase 3, P3-9)
+
+```sh
+go run ./spikes/keyinput -guided -set split
+```
+
+Five keys only (Ctrl+\, Alt+\, Alt+`, Alt+O, Ctrl+]), about a minute. Run it
+in each supported terminal and send the `keyinput-guided-*.md` file it writes.
