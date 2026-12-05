@@ -455,7 +455,7 @@ func timeSearch(a *App, query string) (first, total time.Duration, matches int) 
 func TestSearchFiles5000Performance(t *testing.T) {
 	perfOnly(t)
 	a := perfSearchApp(t)
-	firstLimit, totalLimit := 200*time.Millisecond, 2*time.Second
+	firstLimit, totalLimit := perfLimit(200*time.Millisecond), perfLimit(2*time.Second)
 	if raceEnabled {
 		// The race detector slows regexp scanning ~40x and CI runners vary;
 		// the real targets are checked by the normal (non-race) test run.

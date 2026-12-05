@@ -68,6 +68,14 @@ func TestMouseThroughTcellParser(t *testing.T) {
 	for _, w := range want {
 		select {
 		case ev := <-m.Events():
+			for {
+				// tcell may report the size again once mouse reporting is
+				// on (seen on macOS CI); a repeated size is not a mouse event.
+				if _, ok := ev.(api.ResizeEvent); !ok {
+					break
+				}
+				ev = <-m.Events()
+			}
 			if ev != w {
 				t.Fatalf("got %#v, want %#v", ev, w)
 			}
