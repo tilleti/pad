@@ -71,6 +71,10 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 	e := a.active()
 	switch ev.Button {
 	case api.MouseWheelUp, api.MouseWheelDown:
+		// The wheel scrolls the pane under the pointer, focused or not.
+		if p := a.panes.at(ev.X, ev.Y); p != nil {
+			e = a.paneEditor(p, p.doc)
+		}
 		if e.inText(ev.X, ev.Y) {
 			n := wheelStep
 			if ev.Button == api.MouseWheelUp {
@@ -99,6 +103,12 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 
 func (a *App) leftPress(e *Editor, ev api.MouseEvent) Action {
 	e.mouse.dragging = false
+	// A press in a pane focuses it, then counts as an ordinary click there.
+	if p := a.panes.at(ev.X, ev.Y); p != nil && p != a.panes.focus {
+		a.focusPane(p)
+		e = a.active()
+		a.click.ok = false
+	}
 	switch {
 	case a.lay.tabs.contains(ev.X, ev.Y):
 		a.click.ok = false
@@ -161,9 +171,7 @@ func (a *App) SyncMouse(s api.Screen) {
 // toggleMouse is View: Toggle Mouse.
 func (a *App) toggleMouse() {
 	on := !a.WS.MouseEnabled()
-	for _, e := range a.editors {
-		e.mouse.dragging = false
-	}
+	a.forEachEditor(func(e *Editor) { e.mouse.dragging = false })
 	a.click.ok = false
 	if err := a.WS.SetMouseEnabled(on); err != nil {
 		a.WS.Status = "Could not save the mouse setting: " + err.Error()

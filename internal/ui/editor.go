@@ -58,6 +58,12 @@ type Editor struct {
 	curSyn  lineSyn     // the line being drawn, see synStyle
 	rect    rect        // screen cells this editor (text and status line) occupied at the last Draw
 
+	// cur is this editor's own cursor while another pane's editor on the same
+	// buffer holds the focus (see App.syncPanes); curValid says it was set.
+	cur      buffer.Cursor
+	curValid bool
+	statusSt api.Style // look of the status line; StyleDefault (0) means StyleDim
+
 	// pinned: the wheel scrolled the view away from the cursor, so Draw must
 	// not scroll it back. Any key, paste, command or click clears it.
 	pinned bool
@@ -301,8 +307,12 @@ func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange, h
 }
 
 func (e *Editor) drawStatus(s api.Screen, w, y int) {
+	st := e.statusSt
+	if st == api.StyleDefault {
+		st = api.StyleDim
+	}
 	for x := 0; x < w; x++ {
-		s.SetCell(x, y, " ", api.StyleDim)
+		s.SetCell(x, y, " ", st)
 	}
 	cur := e.Buf.Cursor().Pos
 	left := " " + e.Title
@@ -316,9 +326,9 @@ func (e *Editor) drawStatus(s api.Screen, w, y int) {
 	if e.Notice != "" {
 		left += "  " + e.Notice
 	}
-	used := putString(s, 0, y, left, w, api.StyleDim)
+	used := putString(s, 0, y, left, w, st)
 	if hw := displaywidth.String(statusHint); used+2+hw+1 <= w {
-		putString(s, w-hw-1, y, statusHint, w, api.StyleDim)
+		putString(s, w-hw-1, y, statusHint, w, st)
 	}
 }
 
