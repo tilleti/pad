@@ -137,6 +137,10 @@ func (ws *Workspace) historyPrune() {
 	ws.pruning = true
 	ws.pruneAt = ws.clock.Now().Add(HistoryPruneEvery)
 	ws.launch(&ws.pruning, func() func() {
+		// Same lock as the writers: Prune removes a key folder it sees with
+		// no snapshot, which a writer may have just created.
+		ws.histMu.Lock()
+		defer ws.histMu.Unlock()
 		_ = h.Prune()
 		return func() {}
 	})
