@@ -28,7 +28,7 @@ Ctrl+P go-anywhere; find and replace in a buffer; basic mouse support and the me
 
 ## Phase 3: Real files, comfortably
 
-Chroma highlighting; the autosave-real-files setting; conflict copies; local history with "Restore previous version"; split panes; the pool flag for work/personal; the multi-instance rule.
+Chroma highlighting; the autosave-real-files setting; conflict copies; local history with "Restore previous version"; split panes; vertical tabs on the left or right, after split panes (D-66); the pool flag for work/personal; the multi-instance rule.
 
 *Done when:* editing a real file with autosave on, then changing it externally, never loses either version; two instances on one pool behave per D-24.
 
@@ -40,7 +40,7 @@ Diagnostics, hover, go-to-definition, completion for the first languages (to be 
 
 ## Phase 5: Polish
 
-Retention and trash, themes, optional vertical tabs, packaging (winget, Homebrew tap, Scoop), documentation.
+Retention and trash, themes, packaging (winget, Homebrew tap, Scoop), documentation.
 
 ## Optional
 

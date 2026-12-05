@@ -195,3 +195,24 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 8. Esc during apply stops after the current file (the rest show as "not processed"); quitting stops it the same way. Tabs are edited first, on the UI goroutine, then closed files one at a time on a worker, with an "N of M files" progress line.
 9. Summary: "Changed 7 files (31 replacements). Skipped 2 changed since the search: a.md, b.txt. Failed 0." Skips for other reasons (conflict copy, read-only, nothing to change) are counted separately ("Also skipped N (reasons)"). Below it, one line per file with its outcome. A failure after the atomic rename (only the final directory sync) is reported as failed although the new text is in place. Esc returns to the results, marked "results are from before the replace; Enter to search again", with the query field focused so Enter searches again; the summary sentence is also left in the status line.
 10. Crash test: `TestReplaceCrashRecovery` (cmd/pad) runs a child that applies a replacement to 90 folder files and 30 scratches and is killed at a random moment (about 10 s on a laptop). It is skipped under `-short`.
+
+## Vertical tabs: feasibility and proposal (2026-12-05; confirmed as D-66 with a left/right choice)
+
+Owner request after dogfooding Phase 2. D-45 left vertical tabs as a possible Phase 5 option.
+
+**Feasible, with no new dependency and no terminal-specific risk.** It is drawing and layout only; nothing touches the pool, store or session format beyond one local setting. What has to change:
+
+1. The editor assumes it starts at column 0 (`Editor.drawAt(s, y0, w, h)` takes a top row but no left column). It needs a left offset for drawing, the cursor, the status line, and mouse-to-text mapping. This is the same change split panes (Phase 3) need: an editor drawn into a rectangle.
+2. The tab bar's hit test is one row (`tabHit{x0, x1, i}`, clicks on `Y == 0`). A sidebar needs per-row hits, wheel scrolling of a long list, and middle-click close.
+3. Overlays that assume full width (find bar, search results, picker, `≡` menu position) take the text area's rectangle instead of the screen size.
+4. Rough size: 300–500 lines plus mock-terminal tests.
+
+**Proposed design (all open):**
+
+1. Tab position: top (default), left or right (D-66), chosen from the palette and the `≡` View menu (invariant 6). The choice is machine-local state per pool, like the mouse toggle (invariant 5). Command names are set in the Phase 3 spec.
+2. A side list (left or right) about 24 cells wide (title cut with `…`), one row per tab: pin mark, title, unsaved dot; active row highlighted; a thin rule between the list and the text. Scrolls to keep the active tab visible.
+3. The top row keeps only the `≡` button and, optionally, the active title; or the `≡` moves to the sidebar's first row (saves a screen row).
+4. Below about 60 columns the sidebar hides and the horizontal bar returns, so narrow terminals stay usable.
+5. Later, if wanted: group rows under `#label` headings (pairs well with labels, D-60), and a drag-to-resize edge.
+
+**Recommended timing:** not in Phase 2 (feature-complete and dogfooded; adding layout work now reopens it). Do it in Phase 3, right after split panes: both need "editor in a rectangle", and designing split panes with a sidebar in mind avoids doing that refactor twice. Confirmed by the owner (D-66).
