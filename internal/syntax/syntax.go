@@ -4,7 +4,6 @@
 package syntax
 
 import (
-	"runtime"
 	"strings"
 	"sync"
 
@@ -126,46 +125,8 @@ func (l *Lexer) Highlight(version uint64, lines []string) *Result {
 		return r
 	}
 	r.Spans = make([][]Span, len(lines))
-	cuts := chunkCuts(lines, total)
-	if len(cuts) == 2 {
-		l.run(lines, r.Spans)
-		return r
-	}
-	var wg sync.WaitGroup
-	for i := 0; i+1 < len(cuts); i++ {
-		wg.Add(1)
-		go func(a, b int) {
-			defer wg.Done()
-			l.run(lines[a:b], r.Spans[a:b]) // each chunk writes only its own part of Spans
-		}(cuts[i], cuts[i+1])
-	}
-	wg.Wait()
+	l.run(lines, r.Spans)
 	return r
-}
-
-// ParallelMin is the size above which Highlight splits the text into chunks
-// lexed in parallel. Chunks start at blank lines, so a multi-line comment or
-// string that holds a blank line can mis-colour the rest of its chunk; below
-// this size the text is lexed in one piece and is exact.
-const ParallelMin = 256 << 10
-
-// chunkCuts returns line indexes 0 = c[0] < ... < c[n] = len(lines) at which
-// to split; just {0, len} when the text is lexed whole.
-func chunkCuts(lines []string, total int) []int {
-	n := min(runtime.GOMAXPROCS(0), 8)
-	if total < ParallelMin || n < 2 {
-		return []int{0, len(lines)}
-	}
-	cuts := []int{0}
-	target, size := total/n, 0
-	for i, s := range lines {
-		size += len(s) + 1
-		if size >= target && strings.TrimSpace(s) == "" && i+1 < len(lines) && len(cuts) < n {
-			cuts = append(cuts, i+1)
-			size = 0
-		}
-	}
-	return append(cuts, len(lines))
 }
 
 // run lexes lines and fills out (same length) with their spans.

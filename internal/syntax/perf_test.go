@@ -9,7 +9,8 @@ import (
 // GoSource returns about n bytes of varied Go source, as lines.
 func GoSource(n int) []string {
 	blk := []string{
-		"// Package demo is a demo.",
+		"// Package demo is a demo: a few lines of prose, as real files have,",
+		"// explaining what the code below does and why it does it that way.",
 		"package demo",
 		"",
 		"import \"fmt\"",
@@ -38,29 +39,29 @@ func GoSource(n int) []string {
 	return out
 }
 
-// TestHighlightMiBTiming: highlighting 1 MiB takes under 300 ms (D-67: twice
+// TestHighlightMiBTiming: highlighting 1 MiB takes under 1 s (D-67: twice
 // that on CI). The UI runs it off its own goroutine.
 func TestHighlightMiBTiming(t *testing.T) {
 	if testing.Short() || raceEnabled || (os.Getenv("CI") != "" && os.Getenv("PAD_PERF") == "") {
 		t.Skip("timing test")
 	}
-	limit := 300 * time.Millisecond
+	limit := time.Second // D-69; twice that on CI
 	if os.Getenv("CI") != "" {
 		limit *= 2
 	}
 	lines := GoSource(1 << 20)
 	lx := LexerFor(".go")
 	lx.Highlight(1, GoSource(10000)) // warm up: compiles the lexer's regexps
-	// Best of five: other packages' tests run alongside this one.
+	// Best of three: other packages' tests run alongside this one.
 	var r *Result
 	d := time.Hour
-	for i := 0; i < 5; i++ {
+	for i := 0; i < 3; i++ {
 		start := time.Now()
 		r = lx.Highlight(1, lines)
 		d = min(d, time.Since(start))
 	}
 	t.Logf("1 MiB (%d lines): %v", len(lines), d)
-	if r.Skipped || r.At(7, 0) != Keyword {
+	if r.Skipped || r.At(8, 0) != Keyword {
 		t.Fatal("not highlighted")
 	}
 	if d > limit {
