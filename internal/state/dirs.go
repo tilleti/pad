@@ -14,6 +14,18 @@ import (
 type Dirs struct {
 	Pool  string // the scratch pool folder (may be synced)
 	State string // machine-local state root (never synced)
+	// Custom is true when the pool was chosen with --pool or PAD_POOL rather
+	// than taken from the platform default (P3-12).
+	Custom bool
+}
+
+// PoolLabel is the pool's folder name when the pool is not the default, and
+// "" otherwise. The UI shows it in the title and the status line (P3-12).
+func (d Dirs) PoolLabel() string {
+	if !d.Custom {
+		return ""
+	}
+	return filepath.Base(d.Pool)
 }
 
 // Resolve picks the pool and state folders (D-35, D-36). env looks up an
@@ -37,12 +49,14 @@ func Resolve(env func(string) string, goos, home, poolFlag string) (Dirs, error)
 		return nil
 	}
 
+	custom := true
 	switch {
 	case poolFlag != "":
 		pool = poolFlag
 	case env("PAD_POOL") != "":
 		pool = env("PAD_POOL")
 	default:
+		custom = false
 		switch goos {
 		case "windows":
 			local, err := needLocal()
@@ -102,7 +116,7 @@ func Resolve(env func(string) string, goos, home, poolFlag string) (Dirs, error)
 	if err != nil {
 		return Dirs{}, fmt.Errorf("state: %w", err)
 	}
-	return Dirs{Pool: poolAbs, State: stAbs}, nil
+	return Dirs{Pool: poolAbs, State: stAbs, Custom: custom}, nil
 }
 
 // ResolveDefault is Resolve wired to the real process environment.

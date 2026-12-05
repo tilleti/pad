@@ -53,6 +53,23 @@ The mouse works too: click to place the cursor, drag or Shift+click to select, d
 
 Scratches live in `~/Library/Application Support/PAD/pool` on macOS (`$XDG_DATA_HOME/pad/pool` on Linux, `%LocalAppData%\PAD\pool` on Windows); use `--pool <dir>` or `PAD_POOL` for another pool. In VS Code's terminal, turn on `terminal.integrated.macOptionIsMeta` for the Alt keys.
 
+## Work and personal pools
+
+Each running instance uses one pool. Pick another with the `--pool` flag or the `PAD_POOL` environment variable:
+
+```sh
+pad --pool ~/work-pool
+PAD_POOL=~/work-pool pad
+```
+
+To make a work pool a one-word command, add an alias to your shell profile:
+
+```sh
+alias padw='pad --pool ~/work-pool'
+```
+
+When the pool is not the platform default, the window title shows the pool folder name (`PAD — <tab> · work-pool`) and the focused pane's status line shows `[work-pool]`. With the default pool, neither appears. Each pool keeps its own tabs, settings and local history (D-36).
+
 ## Not in scope
 
 No extensions or marketplace, no git integration, no AI coding agents, no built-in terminal (maybe later as a nice-to-have), no daily-note workflow (Obsidian covers that).

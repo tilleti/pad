@@ -306,3 +306,12 @@ P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.
 7. A failed autosave (folder gone, disk full) leaves the dot, shows "Save failed", and retries after the usual debounce instead of in a loop.
 8. Autosaves are silent on success and take no `saved` history snapshot; only Ctrl+S does. Idle snapshots (P3-4) cover autosaved text.
 9. Status line: while the setting is off, every file tab shows `[autosave off]` as a lasting flag (like `[read-only]`), so the reason a dot stays on is visible. Scratch tabs never show it.
+
+## Pool indicator: behavior chosen in Phase 3 work item 9 (not yet confirmed)
+
+1. "Non-default" means the pool was named by `--pool` or `PAD_POOL` (a non-empty value). The platform default never shows the marker, even if a flag points at that same folder. The flag is kept as `Dirs.Custom` in `internal/state`; it is not inferred by comparing paths.
+2. The name is the pool folder's base name (`~/work-pool` gives `work-pool`). Two pools with the same folder name in different places look the same; the full path is not shown (the title would be too long for a tab).
+3. The title is `PAD — <focused tab title>`, plus ` · <pool name>` when non-default. The focused tab's title is the same text the tab bar shows (file name, or a scratch's first line).
+4. The title is sent to the terminal only when its text changes, so idle frames send nothing. Terminals that ignore title escape sequences show no title; nothing else depends on it.
+5. The status line marker `[<pool name>]` appears only in the focused pane, after the lasting flags (`[read-only]`, `[changed on disk]`, `[autosave off]`) and before the transient message. Unfocused panes have no marker.
+6. Named pools in a config file are not built: they wait for the settings-file decision (open question 8).

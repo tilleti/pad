@@ -68,6 +68,9 @@ func (sc *screen) HideCursor()         { sc.s.HideCursor() }
 func (sc *screen) Clear()              { sc.s.Clear() }
 func (sc *screen) Show()               { sc.s.Show() }
 
+// SetTitle sets the terminal window title (tcell sends the escape sequence).
+func (sc *screen) SetTitle(title string) { sc.s.SetTitle(title) }
+
 // SetClipboard asks the terminal to put text on its clipboard (OSC 52).
 // Terminals may ignore it. ui and cmd/pad reach it through an optional
 // interface check, so api.Screen stays small.
