@@ -48,7 +48,7 @@ Implementation choices awaiting owner confirmation are in `docs/assumptions-and-
 
 ## Next steps
 
-1. Owner: answer the four questions at the end of `docs/phase-3.md` and approve the spec (it then gets a D-xx entry).
+1. Owner: approve the Phase 3 spec (the four questions are answered, all as proposed); it then gets a D-xx entry.
 2. Owner: confirm or change the Phase 2 choices still marked "not yet confirmed" in `docs/assumptions-and-open-questions.md`.
 3. Agent: after approval, start Phase 3 work items 1, 2, 5 and 6 in parallel (PRs into `phase-3`).
 

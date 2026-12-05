@@ -1,6 +1,6 @@
 # Phase 3 spec: real files, comfortably
 
-Status: **draft, awaiting owner approval** (2026-12-05). Roadmap reference: `docs/roadmap.md` (Phase 3). `docs/decisions.md` is authoritative; where this spec and a decision disagree, the decision wins.
+Status: **draft; owner answered the open questions 2026-12-05 (all as proposed); awaiting final approval**. Roadmap reference: `docs/roadmap.md` (Phase 3). `docs/decisions.md` is authoritative; where this spec and a decision disagree, the decision wins.
 
 ## Goal
 
@@ -90,9 +90,9 @@ A diff or merge view for conflicts; drag-to-resize panes and the side tab list; 
 
 PRs 1, 2, 5 and 6 run in parallel first; then 3, 4 and 7; then 8 and 9; then 10.
 
-## Questions for the owner before approval
+## Owner answers (2026-12-05)
 
-1. Autosave for real files **on by default** (D-23 says so): still what you want, now that it will write to files other tools may also be watching (build watchers, git)?
-2. History caps (P3-5: 100 per buffer, 30 days, 500 MiB per pool): fine?
-3. Split model (P3-8): one global tab list, panes just show tabs. The alternative is VS Code-style groups, each with its own tab row; more familiar, much more work. OK with the simpler one?
-4. Pool indicator (P3-12) instead of named pools in a config file: enough for now?
+1. Autosave for real files: **on by default**, as D-23 and P3-2.
+2. History caps: **as P3-5** (100 per buffer, 30 days with the newest 10 always kept, 500 MiB per pool).
+3. Split model: **one shared tab list**, as P3-8.
+4. Pools: **pool indicator** (P3-12); named pools wait for the settings-file decision.
