@@ -36,6 +36,9 @@ type App struct {
 	rv     *restoreView // the Restore Previous Version overlay while open (restore.go)
 	fsLast *fileSearch  // the last search, for Search: Show Last Results
 
+	poolName string // non-default pool's folder name, "" for the default (poolmark.go)
+	title    string // the window title last sent to the screen (poolmark.go)
+
 	// Mouse state (mouse.go). tabHits and menuX0 are the tab bar's layout as
 	// of the last Draw; menuX0 is 0 when the ≡ button is not drawn.
 	tabHits      []tabHit
@@ -164,6 +167,7 @@ func (a *App) Draw(s api.Screen) {
 	w, h := s.Size()
 	s.Clear()
 	a.scrW, a.scrH = w, h
+	a.setTitle(s)
 	if w <= 0 || h <= headerRows {
 		return
 	}
@@ -215,6 +219,9 @@ func (a *App) notice(d *app.Doc, focused bool) string {
 	}
 	if d.Kind == app.File && !a.WS.AutosaveFiles() {
 		parts = append(parts, "[autosave off]") // Ctrl+S saves (P3-2)
+	}
+	if focused && a.poolName != "" {
+		parts = append(parts, "["+a.poolName+"]") // pool indicator (P3-12)
 	}
 	if focused && a.WS.Status != "" {
 		parts = append(parts, a.WS.Status)
