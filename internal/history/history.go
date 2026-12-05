@@ -113,7 +113,10 @@ func validKey(key string) bool {
 
 func (s *Store) dir(key string) string { return filepath.Join(s.root, key) }
 
-func randName() string {
+// randName is a variable so a test can force a name collision.
+var randName = randChars4
+
+func randChars4() string {
 	var b [randChars]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		// crypto/rand does not fail in practice; fall back to the clock.
@@ -185,7 +188,15 @@ func (s *Store) AddAt(t time.Time, key string, meta Meta, text []byte, reason Re
 			return newest, false, nil
 		}
 	}
+	// Two instances can take a snapshot of one key in the same nanosecond;
+	// a name already on disk is never reused (the write would replace it).
 	name := fmt.Sprintf("%d-%s%s", t.UnixNano(), randName(), snapExt)
+	for i := 0; i < 8; i++ {
+		if _, err := os.Lstat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		name = fmt.Sprintf("%d-%s%s", t.UnixNano(), randName(), snapExt)
+	}
 	data := append(header(reason), text...)
 	if _, err := store.Write(filepath.Join(dir, name), data, fileMode); err != nil {
 		return Snapshot{}, false, err
