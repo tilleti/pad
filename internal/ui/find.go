@@ -151,8 +151,8 @@ func (a *App) findSync() {
 }
 
 // findPrepare readies the active editor for a frame: it reserves the rows
-// the bar draws on and hands over the matches. h is the screen height.
-func (a *App) findPrepare(e *Editor, h int) {
+// the bar draws on and hands over the matches. h is the editor area's height.
+func (a *App) findPrepare(e *Editor, h int) { // h: the editor area's height
 	b := a.find.bar
 	if b == nil || b.ed != e {
 		e.hl, e.reserve = nil, 0
@@ -161,7 +161,7 @@ func (a *App) findPrepare(e *Editor, h int) {
 	b.refresh()
 	e.hl = &b.hl
 	e.reserve = b.rows()
-	if h-headerRows-1-e.reserve < 1 { // no room: the text area wins
+	if h-1-e.reserve < 1 { // no room: the text area wins
 		e.reserve = 0
 	}
 }
