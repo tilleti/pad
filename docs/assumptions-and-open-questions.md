@@ -216,3 +216,17 @@ Owner request after dogfooding Phase 2. D-45 left vertical tabs as a possible Ph
 5. Later, if wanted: group rows under `#label` headings (pairs well with labels, D-60), and a drag-to-resize edge.
 
 **Recommended timing:** not in Phase 2 (feature-complete and dogfooded; adding layout work now reopens it). Do it in Phase 3, right after split panes: both need "editor in a rectangle", and designing split panes with a sidebar in mind avoids doing that refactor twice. Confirmed by the owner (D-66).
+
+## Local history: behavior chosen in Phase 3 work item 2 (not yet confirmed)
+
+The store is `internal/history`; the triggers are in `internal/app/history.go`. P3-3, P3-4 and P3-5 (D-68) are implemented as written; these are the details the spec left open.
+
+1. **Where the reason lives.** The first line of every `.snap` file is a header `pad-snapshot 1 reason=<reason>`; the text follows byte for byte. Reasons: `opened`, `idle`, `saved`, `promoted`, `before-reload`, `before-restore`, `before-replace`. The file name stays exactly `<unix-ns>-<4 chars>.snap`. Files without the header (hand-made) still list and read, with no reason.
+2. **Dedupe** compares only with the newest snapshot of the key (going back to an older text is stored again). Empty text is not stored as an `opened` snapshot.
+3. **Idle rule.** An idle snapshot is taken 30 s after the last edit, and at most 2 min after the previous *idle* snapshot of that tab (an opened/saved snapshot does not delay it). A tab restored from a recovery copy counts as edited only from its next edit.
+4. **Scratches with no ID yet** (never written) have no history key, so nothing is stored for them until autosave gives them an ID; their first explicit save stores a `saved` snapshot once the ID exists. A before-replace or before-reload on such a tab stores nothing.
+5. **Read-only buffers** (invalid UTF-8) are never snapshotted.
+6. **Snapshots are best effort.** A failed history write is not reported to the user (the text is still in the buffer and on disk). All history disk work runs on worker goroutines; snapshot times are taken on the UI goroutine, so names follow the order of events.
+7. **Save As** of a scratch renames its history folder to the new file key (merging into an existing folder for that path) and then adds a `promoted` snapshot. Save As of a file tab stores a `saved` snapshot under the new path's key; the old path keeps its history.
+8. **Retention.** Age is judged from the time in the file name, not the file's mtime. The pool cap measures bytes on disk (header included). A key whose last snapshot is pruned loses its folder and `meta.json`. Pruning runs once at startup and then every hour of the workspace clock, and its next run is part of `Workspace.NextDeadline`, so an idle editor wakes once an hour.
+9. **Not done here:** the Restore Previous Version UI, and the calls to `Snapshot` before reload and before restore (they belong to the file-watching and restore work items).

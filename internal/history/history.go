@@ -162,6 +162,13 @@ func splitHeader(data []byte) (Reason, int) {
 // newest one (compared by hash). added reports whether a file was written.
 // meta is saved to meta.json when it differs from what is there.
 func (s *Store) Add(key string, meta Meta, text []byte, reason Reason) (snap Snapshot, added bool, err error) {
+	return s.AddAt(s.now(), key, meta, text, reason)
+}
+
+// AddAt is Add with the snapshot time given by the caller. The app takes the
+// time on the UI goroutine, so snapshots written by concurrent workers still
+// get names in the order the events happened.
+func (s *Store) AddAt(t time.Time, key string, meta Meta, text []byte, reason Reason) (snap Snapshot, added bool, err error) {
 	if !validKey(key) {
 		return Snapshot{}, false, fmt.Errorf("history: bad key %q", key)
 	}
@@ -177,7 +184,6 @@ func (s *Store) Add(key string, meta Meta, text []byte, reason Reason) (snap Sna
 			return newest, false, nil
 		}
 	}
-	t := s.now()
 	name := fmt.Sprintf("%d-%s%s", t.UnixNano(), randName(), snapExt)
 	data := append(header(reason), text...)
 	if _, err := store.Write(filepath.Join(dir, name), data, fileMode); err != nil {

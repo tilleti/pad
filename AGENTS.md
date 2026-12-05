@@ -27,7 +27,8 @@ Keep the editing core UI-agnostic and testable without a terminal.
 ```
 cmd/pad/            entry point, flags
 internal/pool/      scratch pool: files, IDs, labels, trash, retention
-internal/store/     atomic writes, conflict detection, local history
+internal/store/     atomic writes, conflict detection
+internal/history/   local history: snapshots, caps, pruning (machine-local)
 internal/state/     machine-local state: session, instance lock, config dirs
 internal/buffer/    text buffer, cursors, selection, undo (no terminal imports)
 internal/search/    find, go-anywhere ranking, search across pool and folders
