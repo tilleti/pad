@@ -39,8 +39,10 @@ type mouseState struct {
 	anchor   buffer.Pos // the fixed end of the selection being dragged
 }
 
-// tabHit is the cell range [x0, x1) of tab i on the tab bar's first row.
-type tabHit struct{ x0, x1, i int }
+// tabHit is the cell range [x0, x1) of tab i on screen row y. A horizontal
+// tab bar has one row of hits; a vertical list has one hit per row, all with
+// the same x0 and x1.
+type tabHit struct{ x0, x1, y, i int }
 
 // lastClick remembers the previous left press in the text for double-click.
 type lastClick struct {
@@ -69,7 +71,7 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 	e := a.active()
 	switch ev.Button {
 	case api.MouseWheelUp, api.MouseWheelDown:
-		if e.inText(ev.Y) {
+		if e.inText(ev.X, ev.Y) {
 			n := wheelStep
 			if ev.Button == api.MouseWheelUp {
 				n = -n
@@ -86,8 +88,8 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 			e.mouse.dragging = false
 		}
 	case api.MouseMiddle:
-		if ev.Kind == api.MousePress && ev.Y == 0 {
-			if i, ok := a.tabAt(ev.X); ok {
+		if ev.Kind == api.MousePress {
+			if i, ok := a.tabAtCell(ev.X, ev.Y); ok {
 				a.WS.CloseTab(a.WS.Docs()[i]) // the same path as Tab: Close (Ctrl+W)
 			}
 		}
@@ -98,15 +100,15 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 func (a *App) leftPress(e *Editor, ev api.MouseEvent) Action {
 	e.mouse.dragging = false
 	switch {
-	case ev.Y == 0:
+	case a.lay.tabs.contains(ev.X, ev.Y):
 		a.click.ok = false
-		if a.menuX0 > 0 && ev.X >= a.menuX0 && ev.X < a.menuX0+menuWidth {
+		if a.menuBtn.contains(ev.X, ev.Y) {
 			return a.RunCommand(menuCommand)
 		}
-		if i, ok := a.tabAt(ev.X); ok {
+		if i, ok := a.tabAtCell(ev.X, ev.Y); ok {
 			a.WS.Activate(i)
 		}
-	case e.inText(ev.Y):
+	case e.inText(ev.X, ev.Y):
 		a.WS.Status = ""
 		now := a.WS.Clock().Now()
 		double := a.click.ok && a.click.x == ev.X && a.click.y == ev.Y && now.Sub(a.click.at) <= doubleClick
@@ -117,10 +119,13 @@ func (a *App) leftPress(e *Editor, ev api.MouseEvent) Action {
 	return ActionNone
 }
 
-// tabAt returns the tab drawn at column x of the tab row.
-func (a *App) tabAt(x int) (int, bool) {
+// tabAt returns the tab drawn at column x of the tab bar's first row.
+func (a *App) tabAt(x int) (int, bool) { return a.tabAtCell(x, a.lay.tabs.y) }
+
+// tabAtCell returns the tab drawn at screen cell (x, y).
+func (a *App) tabAtCell(x, y int) (int, bool) {
 	for _, h := range a.tabHits {
-		if x >= h.x0 && x < h.x1 {
+		if y == h.y && x >= h.x0 && x < h.x1 {
 			return h.i, true
 		}
 	}
@@ -173,11 +178,14 @@ func (a *App) toggleMouse() {
 
 // --- Editor: cell mapping and scrolling ---
 
-// inText reports whether screen row y is in the text area.
-func (e *Editor) inText(y int) bool { return y >= e.textY0 && y < e.textY0+e.viewH }
+// inText reports whether screen cell (x, y) is in the editor's text area (not
+// its status line, not outside its rect).
+func (e *Editor) inText(x, y int) bool {
+	return x >= e.rect.x && x < e.rect.x+e.rect.w && y >= e.rect.y && y < e.rect.y+e.viewH
+}
 
-// posAtCell maps a cell of the text area to a buffer position. x is a screen
-// column; y is relative to the text area's first row and may lie above (<0) or
+// posAtCell maps a cell of the text area to a buffer position. x is a column
+// of the text area (0 is its left edge); y is relative to the text area's first row and may lie above (<0) or
 // below (>= viewH) the view: rows above the document give its start, rows
 // below give its end. It handles tabs and wide characters (via colAtX),
 // horizontal scroll and soft wrap.
@@ -221,7 +229,7 @@ func (e *Editor) posAtCell(x, y int) buffer.Pos {
 // mousePress handles a left press at screen cell (x, y) inside the text.
 func (e *Editor) mousePress(x, y int, shift, double bool) {
 	e.pinned = false
-	pos := e.posAtCell(x, y-e.textY0)
+	pos := e.posAtCell(max(x-e.rect.x, 0), y-e.rect.y)
 	c := e.Buf.Cursor()
 	switch {
 	case double:
@@ -249,8 +257,8 @@ func (e *Editor) mouseDrag(x, y int) {
 		return
 	}
 	e.pinned = false
-	rel := max(-1, min(y-e.textY0, e.viewH))
-	pos := e.posAtCell(x, rel)
+	rel := max(-1, min(y-e.rect.y, e.viewH))
+	pos := e.posAtCell(max(x-e.rect.x, 0), rel)
 	e.Buf.SetCursor(buffer.Cursor{Pos: pos, Anchor: e.mouse.anchor, HasSel: true, PreferredCol: e.Buf.DisplayCol(pos)})
 }
 
