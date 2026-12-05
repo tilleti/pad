@@ -195,6 +195,7 @@ func (a *App) Draw(s api.Screen) {
 		e.Wrap = wrapByDefault(d)
 	}
 	a.findPrepare(e, a.lay.text.h)
+	a.synPrepare(e, d)
 	e.drawIn(s, a.lay.text)
 	a.syncViews()
 	// The find bar and the search overlay belong to the editor area: they

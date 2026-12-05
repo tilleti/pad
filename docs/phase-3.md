@@ -50,7 +50,7 @@ A diff or merge view for conflicts; drag-to-resize panes and the side tab list; 
 ## Performance targets (D-67: these limits locally, twice them on CI)
 
 - Typing in a 10 000-line Go file with highlighting on: key to drawn frame under 16 ms.
-- Highlighting a 1 MiB file finishes in under 300 ms, off the UI goroutine.
+- Highlighting a 1 MiB file finishes in under 1 s (D-69), off the UI goroutine.
 - A clean buffer reloads within 500 ms of an external change on local disk.
 - Opening "Restore Previous Version" with 100 snapshots of a 100 KiB file lists in under 100 ms (diff counts may fill in after).
 

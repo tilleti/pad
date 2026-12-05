@@ -53,6 +53,9 @@ type Editor struct {
 	viewH   int
 	reserve int         // rows between the text and the status line that the App draws on (the find bar)
 	hl      *highlights // find matches to colour, nil when the find bar is closed
+	syn     *synState   // syntax highlighting, nil until the App sets it up (syntax.go)
+	synOff  bool        // the user turned highlighting off for this tab
+	curSyn  lineSyn     // the line being drawn, see synStyle
 	rect    rect        // screen cells this editor (text and status line) occupied at the last Draw
 
 	// pinned: the wheel scrolled the view away from the cursor, so Draw must
@@ -240,6 +243,7 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 			}
 			sel.newline = line < to.Line
 		}
+		e.curSyn = e.syn.forLine(line)
 		e.drawLine(s, y0+row, w, e.Buf.Line(line), sel, e.hl.forLine(line))
 	}
 
@@ -272,6 +276,9 @@ func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange, h
 		style := hl.at(it.Start()) // a find match shows over the selection
 		if style == api.StyleDefault && sel.on && it.Start() >= sel.start && it.Start() < sel.end {
 			style = api.StyleReverse
+		}
+		if style == api.StyleDefault { // matches and the selection win over syntax colours
+			style = e.curSyn.at(it.Start())
 		}
 		switch {
 		case cl == "\t":
