@@ -51,7 +51,7 @@ var menuPrefix = map[string]string{
 
 // menuOrder lists command IDs in the order they lead their submenu.
 var menuOrder = []string{
-	"file.open", "file.save", "file.save-as", "file.delete", "app.reveal-pool", "app.quit",
+	"file.open", "file.save", "file.save-as", "file.delete", "file.reload", "file.keep-mine", "app.reveal-pool", "app.quit",
 	"edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste",
 	"select.all", "select.line",
 	"view.wrap", "view.syntax", "view.mouse",
