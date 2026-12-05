@@ -25,6 +25,9 @@ type Fake struct {
 	events  chan Event
 	closed  bool
 	mouse   bool
+
+	title     string
+	titleSets int
 }
 
 // NewFake returns a Fake screen of the given size.
@@ -98,6 +101,22 @@ func (f *Fake) Clear() {
 
 // Show implements Screen; the Fake has nothing to flush.
 func (f *Fake) Show() {}
+
+// SetTitle implements Screen: it records the title and counts the calls, so
+// tests can check both the text and that it is not set on every frame.
+func (f *Fake) SetTitle(title string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.title = title
+	f.titleSets++
+}
+
+// Title returns the last title set and how many times SetTitle was called.
+func (f *Fake) Title() (string, int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.title, f.titleSets
+}
 
 // Events implements Screen.
 func (f *Fake) Events() <-chan Event { return f.events }
