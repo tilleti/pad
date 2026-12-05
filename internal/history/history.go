@@ -176,11 +176,12 @@ func (s *Store) AddAt(t time.Time, key string, meta Meta, text []byte, reason Re
 	if err := os.MkdirAll(dir, dirMode); err != nil {
 		return Snapshot{}, false, err
 	}
-	s.writeMeta(dir, meta)
-
+	// meta.json is written after the snapshot: another instance's Prune may
+	// remove a key folder's meta.json while the folder holds no snapshot yet.
 	if newest, ok := s.newest(key); ok {
 		old, err := s.Read(key, newest.Name)
 		if err == nil && sha256.Sum256(old) == sha256.Sum256(text) {
+			s.writeMeta(dir, meta)
 			return newest, false, nil
 		}
 	}
@@ -189,6 +190,7 @@ func (s *Store) AddAt(t time.Time, key string, meta Meta, text []byte, reason Re
 	if _, err := store.Write(filepath.Join(dir, name), data, fileMode); err != nil {
 		return Snapshot{}, false, err
 	}
+	s.writeMeta(dir, meta)
 	return Snapshot{Name: name, Time: time.Unix(0, t.UnixNano()), Reason: reason, Size: int64(len(text))}, true, nil
 }
 

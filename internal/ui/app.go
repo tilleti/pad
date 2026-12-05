@@ -129,6 +129,7 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.WS.FocusLost()
 		} else {
 			a.refreshListings()
+			a.WS.CheckExternal() // files may have changed while we were away
 		}
 	case api.ResizeEvent:
 		// Draw reads the size from the screen.
@@ -239,6 +240,9 @@ func (a *App) notice(d *app.Doc) string {
 	}
 	if d.Missing() {
 		parts = append(parts, "[deleted on disk]")
+	}
+	if d.ChangedOnDisk() && !d.Missing() {
+		parts = append(parts, "[changed on disk]")
 	}
 	if a.WS.Status != "" {
 		parts = append(parts, a.WS.Status)
@@ -557,6 +561,8 @@ func appCommands() []Command {
 		{"file.save", "File: Save", on((*App).saveActive)},
 		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
 		{"file.delete", "File: Delete…", on((*App).deleteActiveFile)},
+		{"file.reload", "File: Reload from Disk", on(func(a *App) { a.WS.ReloadFromDisk(a.WS.ActiveDoc()) })},
+		{"file.keep-mine", "File: Keep Mine as Conflict Copy", on(func(a *App) { a.WS.KeepMine(a.WS.ActiveDoc()) })},
 		{"scratch.delete", "Scratch: Delete (Move to Trash)", on(func(a *App) { a.WS.DeleteScratch(a.WS.ActiveDoc()) })},
 		{"scratch.set-label", "Scratch: Set Label…", on((*App).promptSetLabel)},
 		{"scratch.pin", "Scratch: Toggle Pin", on(func(a *App) { a.WS.TogglePin(a.WS.ActiveDoc()) })},
