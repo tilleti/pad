@@ -30,6 +30,7 @@ const statusHint = "Ctrl+P then > for commands"
 type Editor struct {
 	Buf    *buffer.Buffer
 	Title  string // shown in the status bar
+	Tag    string // "#label" of a labelled scratch, shown after the title
 	Notice string // extra status text, e.g. "[read-only]"
 	// NoDirty hides the "•" unsaved mark (scratches save themselves).
 	NoDirty bool
@@ -50,9 +51,18 @@ type Editor struct {
 	goalX   int
 	viewW   int // text area size as of the last Draw
 	viewH   int
-	quit    bool
-	app     *App      // the tabbed app this editor belongs to; nil when standalone
-	clip    Clipboard // used only when app is nil
+	reserve int         // rows between the text and the status line that the App draws on (the find bar)
+	hl      *highlights // find matches to colour, nil when the find bar is closed
+	textY0  int         // screen row of the text area's first row as of the last Draw
+
+	// pinned: the wheel scrolled the view away from the cursor, so Draw must
+	// not scroll it back. Any key, paste, command or click clears it.
+	pinned bool
+
+	mouse mouseState // drag in progress, see mouse.go
+	quit  bool
+	app   *App      // the tabbed app this editor belongs to; nil when standalone
+	clip  Clipboard // used only when app is nil
 }
 
 // NewEditor returns an Editor over buf.
@@ -63,6 +73,7 @@ func NewEditor(buf *buffer.Buffer) *Editor {
 // HandleKey runs the command bound to ev, or types ev's text when no command
 // is bound and no command modifier is held.
 func (e *Editor) HandleKey(ev api.KeyEvent) Action {
+	e.pinned = false
 	if id, ok := keyIndex[chordOf(ev)]; ok {
 		e.run(id)
 	} else if ev.Key == api.KeyRune && ev.Mods&(api.ModCtrl|api.ModAlt|api.ModMeta) == 0 {
@@ -75,6 +86,7 @@ func (e *Editor) HandleKey(ev api.KeyEvent) Action {
 
 // HandlePaste inserts pasted text as a single undo step.
 func (e *Editor) HandlePaste(text string) {
+	e.pinned = false
 	if text != "" {
 		e.Buf.Type(text)
 	}
@@ -87,6 +99,7 @@ func (e *Editor) RunCommand(id string) Action {
 }
 
 func (e *Editor) run(id string) {
+	e.pinned = false
 	if c, ok := byID[id]; ok {
 		c.Run(e)
 	}
@@ -182,14 +195,18 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	e.viewW, e.viewH = w, h-1
-	e.ensureVisible()
+	e.viewW, e.viewH = w, max(h-1-e.reserve, 0)
+	e.textY0 = y0
+	if e.pinned {
+		e.clampScroll()
+	} else {
+		e.ensureVisible()
+	}
 
 	if e.Wrap {
 		e.drawWrapped(s, y0, w)
 		e.drawStatus(s, w, y0+h-1)
-		if e.viewH > 0 {
-			x, y := e.wrappedCursor()
+		if x, y := e.wrappedCursor(); e.viewH > 0 && y >= 0 && y < e.viewH {
 			s.ShowCursor(x, y0+y)
 		} else {
 			s.HideCursor()
@@ -215,14 +232,14 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 			}
 			sel.newline = line < to.Line
 		}
-		e.drawLine(s, y0+row, w, e.Buf.Line(line), sel)
+		e.drawLine(s, y0+row, w, e.Buf.Line(line), sel, e.hl.forLine(line))
 	}
 
 	e.drawStatus(s, w, y0+h-1)
 
 	cur := e.Buf.Cursor().Pos
-	if e.viewH > 0 {
-		s.ShowCursor(e.Buf.DisplayCol(cur)-e.scrollX, y0+cur.Line-e.scrollY)
+	if cy := cur.Line - e.scrollY; e.viewH > 0 && cy >= 0 && cy < e.viewH {
+		s.ShowCursor(e.Buf.DisplayCol(cur)-e.scrollX, y0+cy)
 	} else {
 		s.HideCursor()
 	}
@@ -235,7 +252,7 @@ type selRange struct {
 	newline    bool // the selection continues past this line's break
 }
 
-func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange) {
+func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange, hl lineHL) {
 	x := 0
 	it := graphemes.FromString(text)
 	for it.Next() {
@@ -244,8 +261,8 @@ func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange) {
 		}
 		cl := it.Value()
 		cw := e.cellWidth(cl, x)
-		style := api.StyleDefault
-		if sel.on && it.Start() >= sel.start && it.Start() < sel.end {
+		style := hl.at(it.Start()) // a find match shows over the selection
+		if style == api.StyleDefault && sel.on && it.Start() >= sel.start && it.Start() < sel.end {
 			style = api.StyleReverse
 		}
 		switch {
@@ -276,6 +293,9 @@ func (e *Editor) drawStatus(s api.Screen, w, y int) {
 	left := " " + e.Title
 	if !e.NoDirty && e.Buf.Dirty() {
 		left += " •"
+	}
+	if e.Tag != "" {
+		left += " " + e.Tag
 	}
 	left += fmt.Sprintf("  %d:%d", cur.Line+1, e.Buf.DisplayCol(cur)+1)
 	if e.Notice != "" {

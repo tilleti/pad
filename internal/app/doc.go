@@ -35,6 +35,10 @@ type Doc struct {
 
 	ID  string // scratch: pool ID; "" until the first save creates the file
 	Ext string // scratch: extension with the dot
+	// Label and Pinned mirror where the scratch lives in the pool (D-60, D-61);
+	// the pool owns the truth, these let a re-save recreate the same file.
+	Label  string
+	Pinned bool
 	// Path is the absolute file path (File docs).
 	Path string
 

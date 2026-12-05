@@ -19,6 +19,7 @@ func Run(screen api.Screen, a *App) error {
 		a.Draw(screen)
 		screen.Show()
 	}
+	a.SyncMouse(screen)
 	draw()
 	for {
 		// A nil channel blocks forever in select, so no deadline means this
@@ -40,6 +41,7 @@ func Run(screen api.Screen, a *App) error {
 		case <-timer:
 		}
 		a.WS.Tick()
+		a.SyncMouse(screen)
 		draw()
 	}
 }

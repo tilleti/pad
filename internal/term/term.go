@@ -73,6 +73,16 @@ func (sc *screen) Show()               { sc.s.Show() }
 // interface check, so api.Screen stays small.
 func (sc *screen) SetClipboard(text string) { sc.s.SetClipboard([]byte(text)) }
 
+// SetMouse turns mouse reporting on (button presses and drags, not plain
+// motion) or off. Off lets the terminal's own text selection work.
+func (sc *screen) SetMouse(on bool) {
+	if on {
+		sc.s.EnableMouse(tcell.MouseDragEvents)
+	} else {
+		sc.s.DisableMouse()
+	}
+}
+
 func (sc *screen) Events() <-chan api.Event { return sc.events }
 
 func (sc *screen) Fini() {
@@ -93,6 +103,11 @@ func toTcell(st api.Style) tcell.Style {
 		return tcell.StyleDefault.Background(tcell.ColorGray)
 	case api.StyleTabActive:
 		return tcell.StyleDefault.Bold(true)
+	case api.StyleMatch:
+		// ANSI colours, so they follow the terminal's palette.
+		return tcell.StyleDefault.Background(tcell.ColorOlive).Foreground(tcell.ColorWhite)
+	case api.StyleMatchCurrent:
+		return tcell.StyleDefault.Background(tcell.ColorYellow).Foreground(tcell.ColorBlack).Bold(true)
 	}
 	return tcell.StyleDefault
 }

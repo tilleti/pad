@@ -24,6 +24,7 @@ type Fake struct {
 	curShow bool
 	events  chan Event
 	closed  bool
+	mouse   bool
 }
 
 // NewFake returns a Fake screen of the given size.
@@ -109,6 +110,20 @@ func (f *Fake) Fini() {
 		f.closed = true
 		close(f.events)
 	}
+}
+
+// SetMouse implements MouseSwitch: it records whether reporting is on.
+func (f *Fake) SetMouse(on bool) {
+	f.mu.Lock()
+	f.mouse = on
+	f.mu.Unlock()
+}
+
+// MouseOn reports whether mouse reporting was last switched on.
+func (f *Fake) MouseOn() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.mouse
 }
 
 // Inject queues an event, as if the terminal had delivered it.

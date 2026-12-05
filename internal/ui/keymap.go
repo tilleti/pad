@@ -68,11 +68,14 @@ func buildKeymap() []Binding {
 	add(api.KeyRune, "v", ctrl, "edit.paste")
 	add(api.KeyRune, "p", ctrl, "palette.go")
 	add(api.KeyF1, "", 0, "palette.commands")
+	add(api.KeyF10, "", 0, "menu.open")
 
 	add(api.KeyRune, "n", ctrl, "tab.new")
 	add(api.KeyRune, "w", ctrl, "tab.close")
 	add(api.KeyRune, "o", ctrl, "file.open")
 	add(api.KeyRune, "s", ctrl, "file.save")
+	add(api.KeyRune, "f", ctrl, "search.find")
+	add(api.KeyRune, "r", ctrl, "search.replace")
 	// Alt+1..9 go to a tab; next and previous are palette-only (D-32).
 	for n := 1; n <= 9; n++ {
 		add(api.KeyRune, string(rune('0'+n)), alt, "tab.goto-"+string(rune('0'+n)))

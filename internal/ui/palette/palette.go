@@ -61,6 +61,10 @@ type Palette struct {
 	sel     int
 	top     int // first visible result
 	page    int // rows shown by the last Draw
+
+	// Geometry of the last Draw, for mouse hit tests.
+	boxX, boxY, boxW, boxH int
+	rowsY                  int // screen row of the first result row
 }
 
 // New returns a palette listing commands in ">" mode.
@@ -81,6 +85,24 @@ func (p *Palette) SetTabs(tabs []Item) {
 func (p *Palette) AddProvider(f Provider) {
 	p.providers = append(p.providers, f)
 	p.refresh()
+}
+
+// SetProviders replaces every go-anywhere source, the built-in open-tabs list
+// included, with fs. A caller that ranks tabs, scratches and files as one list
+// (Phase 2) registers a single provider this way.
+func (p *Palette) SetProviders(fs ...Provider) {
+	p.providers = fs
+	p.refresh()
+}
+
+// Update re-runs the current query after the data behind a provider changed
+// (a background listing finished), keeping the selection where it was.
+func (p *Palette) Update() {
+	sel, top := p.sel, p.top
+	p.refresh()
+	if sel < len(p.results) {
+		p.sel, p.top = sel, top
+	}
 }
 
 // Reset sets the query ("" or ">" to open straight into commands) and
@@ -197,3 +219,22 @@ func dropQuiet(items []Item) []Item {
 	}
 	return out
 }
+
+// HandleMouse applies a left click at screen cell (x, y), using the layout of
+// the last Draw: a click on a result row selects it and runs it; a click
+// outside the box closes the palette; a click elsewhere in the box (query
+// line, footer, empty rows) does nothing.
+func (p *Palette) HandleMouse(x, y int) Result {
+	if x < p.boxX || x >= p.boxX+p.boxW || y < p.boxY || y >= p.boxY+p.boxH {
+		return Result{Kind: Close}
+	}
+	i := p.top + y - p.rowsY
+	if y >= p.rowsY && y-p.rowsY < p.page && i < len(p.results) {
+		p.sel = i
+		return Result{Kind: Run, ID: p.results[i].ID, Command: p.CommandMode()}
+	}
+	return Result{}
+}
+
+// HandleWheel moves the selection by d rows (the wheel), without wrapping.
+func (p *Palette) HandleWheel(d int) { p.move(d, false) }

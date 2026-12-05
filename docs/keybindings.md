@@ -22,14 +22,16 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 | Action | Key | Notes |
 |---|---|---|
 | New scratch | Ctrl+N | |
-| Go anywhere (scratches, files, commands with `>`) | Ctrl+P | |
+| Go anywhere (tabs, pinned and recent scratches, files under the search folder, commands with `>`) | Ctrl+P | Words separated by spaces must all match. `#label` filters by label, `:N` goes to line N |
 | Command palette | Ctrl+P, then type `>` | F1 also works where it arrives (not in VS Code, which keeps F1) |
 | Save / Save As (promote scratch) | Ctrl+S | |
 | Close tab | Ctrl+W | |
 | Go to tab N / next / previous | Alt+1..9; next/previous via palette *(spike 1)* | Alt+number works in rex and Ghostty (Terminal.app needs Option as Meta). Ctrl+Tab and Ctrl+PgUp/PgDn are taken by macOS or the terminal; Alt+Left/Right arrive as Alt+b/f |
-| Find | Ctrl+F | |
-| Replace | Ctrl+R *(spike 1)* | Ctrl+H dropped: it arrives as Backspace in Terminal.app (legacy protocol). Ctrl+R works in both tested terminals |
-| Search across pool/folder | palette (key TBD) | Ctrl+Shift+F not usable |
+| Open folder or file | Ctrl+O | Folder picker: recent items first, type to filter, Enter opens or enters, Backspace on empty filter goes up, Tab completes a typed path |
+| Menu | F10 | Also click ≡ at the right of the tab bar, or "Menu: Open" in the palette |
+| Find | Ctrl+F | Find bar: Enter/Down next, Up previous, Alt+C case, Alt+W whole word, Alt+R regex, Tab switches fields, Esc closes. Palette "Search: Find…" and related commands are the fallback |
+| Replace | Ctrl+R *(spike 1)* | Same bar as Find, plus Alt+A replace all (one undo step). Ctrl+H dropped: it arrives as Backspace in Terminal.app (legacy protocol). Ctrl+R works in both tested terminals |
+| Search across pool/folder | palette only, "Search: In Pool and Folder…" (no key) | Results overlay: Alt+S changes scope, Enter opens at the match. Ctrl+Shift+F not usable |
 | Undo / Redo | Ctrl+Z / Ctrl+Y | |
 | Cut / Copy / Paste | Ctrl+X / Ctrl+C / Ctrl+V | Ctrl+C is not SIGINT in raw mode |
 | Select all | Ctrl+A | |
@@ -38,6 +40,14 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 | Restore previous version | palette | |
 
 | Select up/down, to line start/end | Shift+arrows, Shift+Home/End | Terminal.app does not send Shift+Up/Down or Shift+Home/End: palette commands (select line, select to start/end, expand selection) always work; see setup tips |
+
+## Mouse
+
+Mouse is optional; every mouse action has a key or palette command.
+
+- Click places the cursor, Shift+click extends the selection, drag selects, double-click selects a word.
+- Wheel scrolls. Click a tab to switch to it, middle-click a tab to close it. Click ≡ at the right of the tab bar to open the menu.
+- "View: Toggle Mouse" turns mouse capture off so the terminal's own selection and copy work. Turn it on again the same way.
 
 ## Terminal setup tips (shown in docs; PAD hints at runtime where it can detect the problem)
 

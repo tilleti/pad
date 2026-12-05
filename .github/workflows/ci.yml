@@ -2,9 +2,9 @@ name: ci
 
 on:
   push:
-    branches: [main, phase-1]
+    branches: [main, 'phase-*']
   pull_request:
-    branches: [main, phase-1]
+    branches: [main, 'phase-*']
 
 jobs:
   test:
@@ -39,6 +39,12 @@ jobs:
       - name: go test
         if: runner.os == 'Windows'
         run: go test -count=1 ./cmd/... ./internal/...
+
+      # Timing tests run alone so other packages' tests do not compete for CPU.
+      - name: performance
+        env:
+          PAD_PERF: "1"
+        run: go test -count=1 -p 1 -run 'Performance' -v ./internal/... | grep -E '^(=== RUN|--- |ok|FAIL|PASS)|_test.go'
 
       - name: cross-build
         if: runner.os == 'Linux'

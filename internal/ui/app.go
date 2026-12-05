@@ -3,9 +3,7 @@ package ui
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/clipperhouse/displaywidth"
@@ -23,10 +21,25 @@ type App struct {
 
 	editors map[*app.Doc]*Editor
 	prompt  *prompt
+	find    findState        // the find bar and its remembered options (find.go)
 	pal     *palette.Palette // non-nil while the palette is open
+	menu    *menu            // non-nil while the ≡ menu is open (menu.go)
+	scrW    int              // screen size at the last Draw (0 before the first)
+	scrH    int
+	pick    *picker // non-nil while the Ctrl+O folder picker is open
 	clip    Clipboard
-	cwd     string   // folder Save As and Open start from
-	recent  []string // command IDs last run from the palette, newest first
+	cwd     string      // folder Save As and Open start from
+	recent  []string    // command IDs last run from the palette, newest first
+	any     *anywhere   // go-anywhere results (anywhere.go)
+	fsrch   *fileSearch // the search-in-files overlay while open (filesearch.go)
+	fsLast  *fileSearch // the last search, for Search: Show Last Results
+
+	// Mouse state (mouse.go). tabHits and menuX0 are the tab bar's layout as
+	// of the last Draw; menuX0 is 0 when the ≡ button is not drawn.
+	tabHits      []tabHit
+	menuX0       int
+	click        lastClick
+	mouseApplied bool // whether the screen's mouse reporting is on (it starts off)
 
 	// RevealFolder shows a folder in the OS file manager (a field so tests
 	// do not open Finder).
@@ -36,7 +49,9 @@ type App struct {
 // NewApp returns an App over ws.
 func NewApp(ws *app.Workspace) *App {
 	cwd, _ := os.Getwd()
-	return &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
+	a := &App{WS: ws, editors: map[*app.Doc]*Editor{}, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
+	ws.SetListingChanged(a.listingChanged)
+	return a
 }
 
 // SetClipboard replaces the clipboard (the entry point injects the real one).
@@ -62,8 +77,12 @@ func (a *App) HandleEvent(ev api.Event) Action {
 	switch ev := ev.(type) {
 	case api.KeyEvent:
 		a.WS.Status = ""
-		if a.pal != nil {
+		if a.menu != nil {
+			act = a.menuKey(ev)
+		} else if a.pal != nil {
 			act = a.paletteKey(ev)
+		} else if a.pick != nil {
+			a.pickerKey(ev)
 		} else if a.prompt != nil {
 			// The submit callback may open a follow-up prompt (a confirm),
 			// which must stay open: only close the prompt that got the key.
@@ -71,27 +90,44 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			if p.handleKey(ev) && a.prompt == p {
 				a.prompt = nil
 			}
+		} else if a.fsrch != nil {
+			act = a.fsKey(ev)
+		} else if a.find.bar != nil {
+			act = a.findKey(ev)
 		} else {
 			e := a.active()
 			act = e.HandleKey(ev)
 		}
+	case api.MouseEvent:
+		act = a.handleMouse(ev)
 	case api.PasteEvent:
-		if a.pal != nil {
+		if a.menu != nil {
+			// The menu takes no text.
+		} else if a.pal != nil {
 			a.pal.HandlePaste(ev.Text)
+		} else if a.pick != nil {
+			a.pick.handlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
+		} else if a.fsrch != nil {
+			a.fsrch.paste(ev.Text)
+		} else if a.find.bar != nil {
+			a.find.bar.paste(ev.Text)
 		} else {
 			a.active().HandlePaste(ev.Text)
 		}
 	case api.FocusEvent:
 		if !ev.Focused {
 			a.WS.FocusLost()
+		} else {
+			a.refreshListings()
 		}
 	case api.ResizeEvent:
 		// Draw reads the size from the screen.
 	}
 	a.WS.Tick()
 	a.dropClosedEditors()
+	a.findSync()
 	return act
 }
 
@@ -137,6 +173,7 @@ const headerRows = 2
 func (a *App) Draw(s api.Screen) {
 	w, h := s.Size()
 	s.Clear()
+	a.scrW, a.scrH = w, h
 	if w <= 0 || h <= headerRows {
 		return
 	}
@@ -144,15 +181,26 @@ func (a *App) Draw(s api.Screen) {
 	d := a.WS.ActiveDoc()
 	e := a.active()
 	e.Title = d.Title()
+	e.Tag = ""
+	if d.Kind == app.Scratch && d.Label != "" {
+		e.Tag = "#" + d.Label
+	}
 	e.NoDirty = d.Kind == app.Scratch
 	e.Notice = a.notice(d)
 	if !e.wrapToggled {
 		e.Wrap = wrapByDefault(d)
 	}
+	a.findPrepare(e, h)
 	e.drawAt(s, headerRows, w, h-headerRows)
 	a.syncViews()
-	if a.pal != nil {
+	a.findDraw(s, w, h)
+	a.fsDraw(s, w, h)
+	if a.menu != nil {
+		a.menu.draw(s, 1)
+	} else if a.pal != nil {
 		a.pal.Draw(s)
+	} else if a.pick != nil {
+		a.pick.draw(s)
 	} else if a.prompt != nil {
 		x := a.prompt.draw(s, w, h-1)
 		s.ShowCursor(x, h-1)
@@ -193,12 +241,27 @@ const maxTabCells = 28
 //	  alpha │ beta │ gamma
 //	────────┘      └────────
 func (a *App) drawTabs(s api.Screen, w int) {
+	// The rightmost cells hold the ≡ button (D-62) when there is room; tabs
+	// use the rest.
+	full := w
+	a.tabHits, a.menuX0 = a.tabHits[:0], 0
+	if w >= 12 {
+		w -= menuWidth
+		a.menuX0 = w
+		s.SetCell(w, 0, " ", api.StyleTab)
+		s.SetCell(w+1, 0, "≡", api.StyleTab)
+		s.SetCell(w+2, 0, " ", api.StyleTab)
+	}
 	docs := a.WS.Docs()
 	active := a.WS.Active()
 	labels := make([]string, len(docs))
 	widths := make([]int, len(docs))
 	for i, d := range docs {
-		l := " " + d.Title()
+		l := " "
+		if d.Pinned {
+			l += "▪ " // a pinned scratch (D-61); labels show in the status bar
+		}
+		l += d.Title()
 		if d.Unsaved() {
 			l += " •"
 		}
@@ -228,14 +291,17 @@ func (a *App) drawTabs(s api.Screen, w int) {
 			x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTabActive)
 			openTo = x
 			x += putString(s, x, 0, "│", w, api.StyleDim)
+			a.tabHits = append(a.tabHits, tabHit{openFrom, x, i})
 			continue
 		}
 		if i > start && i != active+1 {
 			x++ // gap between grey blocks
 		}
+		x0 := x
 		x += putString(s, x, 0, labels[i], min(w, x+maxTabCells), api.StyleTab)
+		a.tabHits = append(a.tabHits, tabHit{x0, x, i})
 	}
-	for x := 0; x < w; x++ {
+	for x := 0; x < full; x++ {
 		switch {
 		case x == openFrom:
 			s.SetCell(x, 1, "┘", api.StyleDim)
@@ -324,13 +390,7 @@ func (a *App) noteRecent(id string) {
 // go-anywhere, ">" for commands).
 func (a *App) openPalette(query string) {
 	p := palette.New(a.paletteCommands())
-	docs := a.WS.Docs()
-	tabs := make([]palette.Item, len(docs))
-	for i, d := range docs {
-		n := strconv.Itoa(i + 1)
-		tabs[i] = palette.Item{ID: strconv.Itoa(i), Title: d.Title(), Hint: KeyHint("tab.goto-" + n)}
-	}
-	p.SetTabs(tabs)
+	a.openAnywhere(p)
 	p.Reset(query)
 	a.pal = p
 }
@@ -338,7 +398,11 @@ func (a *App) openPalette(query string) {
 // paletteKey feeds a key to the open palette and acts on its result. The
 // palette closes before a command runs, so a command may open another overlay.
 func (a *App) paletteKey(ev api.KeyEvent) Action {
-	r := a.pal.HandleKey(ev)
+	return a.paletteResult(a.pal.HandleKey(ev))
+}
+
+// paletteResult acts on what the palette asked for (from a key or a click).
+func (a *App) paletteResult(r palette.Result) Action {
 	switch r.Kind {
 	case palette.Close:
 		a.pal = nil
@@ -348,26 +412,12 @@ func (a *App) paletteKey(ev api.KeyEvent) Action {
 			a.noteRecent(r.ID)
 			return a.RunCommand(r.ID)
 		}
-		if i, err := strconv.Atoi(r.ID); err == nil {
-			a.WS.Activate(i)
-		}
+		a.chooseAnywhere(r.ID)
 	}
 	return ActionNone
 }
 
 // --- prompts ---
-
-func (a *App) promptOpen() {
-	start := a.cwd
-	if !strings.HasSuffix(start, string(filepath.Separator)) {
-		start += string(filepath.Separator)
-	}
-	a.prompt = newPrompt("Open:", start, true, func(path string) {
-		if _, err := a.WS.OpenFile(path); err != nil {
-			a.WS.Status = "Cannot open: " + err.Error()
-		}
-	})
-}
 
 func (a *App) promptSaveAs() {
 	d := a.WS.ActiveDoc()
@@ -439,6 +489,24 @@ func (a *App) promptSetLanguage() {
 	})
 }
 
+// promptSetLabel is Scratch: Set Label…: prefilled with the current label,
+// Tab completes from the pool's labels, empty removes the label, and an
+// invalid name is refused with a message.
+func (a *App) promptSetLabel() {
+	d := a.WS.ActiveDoc()
+	if d.Kind != app.Scratch {
+		a.WS.SetLabel(d, "") // reports the file-tab message
+		return
+	}
+	labels, _ := a.WS.Pool().Labels()
+	p := newPrompt("Label (empty = none):", d.Label, false, func(label string) {
+		a.WS.SetLabel(d, label)
+	})
+	p.allowEmpty = true
+	p.completer = func(text string) (string, []string) { return app.CompleteWord(text, labels) }
+	a.prompt = p
+}
+
 func (a *App) revealPool() {
 	root := a.WS.Pool().Root()
 	a.WS.Status = "Pool: " + root
@@ -460,15 +528,21 @@ func appCommands() []Command {
 	cmds := []Command{
 		{"palette.go", "Palette: Go to Anywhere", on(func(a *App) { a.openPalette("") })},
 		{"palette.commands", "Palette: Show All Commands", on(func(a *App) { a.openPalette(">") })},
+		{"menu.open", "Menu: Open", on((*App).openMenu)},
+		{"view.mouse", "View: Toggle Mouse", on((*App).toggleMouse)},
 		{"tab.new", "Tab: New Scratch", on(func(a *App) { a.WS.NewScratch() })},
 		{"tab.close", "Tab: Close", on(func(a *App) { a.WS.CloseTab(a.WS.ActiveDoc()) })},
 		{"tab.next", "Tab: Next", on(func(a *App) { a.WS.Next() })},
 		{"tab.prev", "Tab: Previous", on(func(a *App) { a.WS.Prev() })},
-		{"file.open", "File: Open…", on((*App).promptOpen)},
+		{"search.folder", "Search: Set Folder…", on((*App).promptSearchFolder)},
+		{"project.label", "Project: Set Current Label…", on((*App).promptCurrentLabel)},
+		{"file.open", "File: Open…", on((*App).openPicker)},
 		{"file.save", "File: Save", on((*App).saveActive)},
 		{"file.save-as", "File: Save As…", on((*App).promptSaveAs)},
 		{"file.delete", "File: Delete…", on((*App).deleteActiveFile)},
 		{"scratch.delete", "Scratch: Delete (Move to Trash)", on(func(a *App) { a.WS.DeleteScratch(a.WS.ActiveDoc()) })},
+		{"scratch.set-label", "Scratch: Set Label…", on((*App).promptSetLabel)},
+		{"scratch.pin", "Scratch: Toggle Pin", on(func(a *App) { a.WS.TogglePin(a.WS.ActiveDoc()) })},
 		{"scratch.set-language", "Scratch: Set Language…", on((*App).promptSetLanguage)},
 		{"app.reveal-pool", "PAD: Reveal Pool Folder", on((*App).revealPool)},
 	}
