@@ -34,12 +34,12 @@ go run ./cmd/pad notes.txt  # also opens a file
 | Save / Save As | Ctrl+S (Save As is in the palette). Real files autosave too (750 ms after you stop typing); "File: Toggle Autosave for Files" turns that off |
 | Find / Replace | Ctrl+F / Ctrl+R |
 | Switch tab | Alt+1..9 |
-| Menu | F10, or click ≡ at the right of the tab bar |
+| Menu | F10, or click ≡ (at the right of the tab bar, or the first row of a side tab list) |
 | Undo / redo | Ctrl+Z / Ctrl+Y |
 | Cut / copy / paste | Ctrl+X / Ctrl+C / Ctrl+V |
 | Quit | Ctrl+Q (everything is already saved) |
 
-The mouse works too: click to place the cursor, drag or Shift+click to select, double-click a word, scroll with the wheel, click a tab to switch, middle-click a tab to close it. "View: Toggle Mouse" turns mouse capture off so your terminal's own selection works.
+The mouse works too: click to place the cursor, drag or Shift+click to select, double-click a word, scroll with the wheel, click a tab to switch, middle-click a tab to close it. "View: Toggle Mouse" turns mouse capture off so your terminal's own selection works. "View: Tabs on Left" / "Tabs on Right" / "Tabs on Top" move the tab list to a side strip (kept per pool; terminals under 60 columns always use the top bar).
 
 ## Finding things
 

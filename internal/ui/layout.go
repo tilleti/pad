@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/clipperhouse/displaywidth"
 
+	"github.com/tilleti/pad/internal/app"
 	"github.com/tilleti/pad/internal/term/api"
 )
 
@@ -20,9 +21,18 @@ func (r rect) contains(x, y int) bool {
 // layout is where the parts of the screen go. App.Draw computes it once per
 // frame (computeLayout) and everything else reads it.
 type layout struct {
-	tabs rect // the tab bar
-	text rect // the editor area: text rows plus its status line
+	tabs rect   // the tab bar, or the side strip (list plus rule) when side is not top
+	text rect   // the editor area: text rows plus its status line
+	side string // app.TabsTop, TabsLeft or TabsRight: where the tabs really are
 }
+
+// Side tab list (P3-10, D-66): 24 cells of list and one cell of rule, used
+// only when the terminal is at least minSideScreen columns wide.
+const (
+	sideListW     = 24
+	sideStripW    = sideListW + 1
+	minSideScreen = 60
+)
 
 // computeLayout places the tab bar on the top two rows and gives the rest of
 // the screen to the editor. A test can replace it through App.layoutHook.
@@ -30,9 +40,24 @@ func (a *App) computeLayout(w, h int) layout {
 	if a.layoutHook != nil {
 		return a.layoutHook(w, h)
 	}
+	switch pos := a.WS.TabsPosition(); {
+	case pos == app.TabsLeft && w >= minSideScreen:
+		return layout{
+			tabs: rect{0, 0, sideStripW, h},
+			text: rect{sideStripW, 0, w - sideStripW, h},
+			side: pos,
+		}
+	case pos == app.TabsRight && w >= minSideScreen:
+		return layout{
+			tabs: rect{w - sideStripW, 0, sideStripW, h},
+			text: rect{0, 0, w - sideStripW, h},
+			side: pos,
+		}
+	}
 	return layout{
 		tabs: rect{0, 0, w, headerRows},
 		text: rect{0, headerRows, w, h - headerRows},
+		side: app.TabsTop,
 	}
 }
 

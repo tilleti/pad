@@ -315,3 +315,15 @@ P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.
 4. The title is sent to the terminal only when its text changes, so idle frames send nothing. Terminals that ignore title escape sequences show no title; nothing else depends on it.
 5. The status line marker `[<pool name>]` appears only in the focused pane, after the lasting flags (`[read-only]`, `[changed on disk]`, `[autosave off]`) and before the transient message. Unfocused panes have no marker.
 6. Named pools in a config file are not built: they wait for the settings-file decision (open question 8).
+
+## Vertical tabs: behavior chosen in Phase 3 work item 8 (not yet confirmed)
+
+1. The setting is `tabs_pos` (`left` or `right`; absent = top) in the pool's `prefs.json`, machine-local and read at startup. Commands: "View: Tabs on Top", "View: Tabs on Left", "View: Tabs on Right" (`view.tabs-top`, `view.tabs-left`, `view.tabs-right`), also at the head of the ≡ View menu after Toggle Mouse. A change applies at once in this instance; another instance picks it up at its next start (P3-13).
+2. The strip is 25 columns: a 24-cell list plus the one-cell rule `│` against the text (the text area is the rest of the screen, full height). The terminal needs at least 60 columns; narrower, the top bar is drawn and the saved setting stays.
+3. Row 0 of the list holds the ≡ button (a grey block with `≡`, three cells wide at the list's edge); tabs start on row 1, one per row: a blank cell, `▪ ` for a pinned tab, the title cut with `…`, the unsaved dot `•` at the right end, a blank cell.
+4. Styles reuse the top bar's: the active tab is bold on the normal background and the rule beside it is blank (open towards the text); other tabs are grey blocks. A tab shown in a pane that does not have the focus is dim (no grey block, no bold). Tabs in no pane stay grey.
+5. Scrolling: the list scrolls only to bring the active tab into view when the active tab, the tab count or the list height changes. The wheel over the strip scrolls it by 3 rows without changing the active tab and the position stays until one of those changes. `▲` / `▼` in the rule column (first and last tab row) show that tabs are hidden above or below. Wheel over the text still scrolls the text.
+6. The ≡ menu opens level with the button's row (row 0), beside the strip: left tabs: the dropdown starts right after the rule and submenus open to its right; right tabs: the dropdown ends at the rule and submenus open to its left. With tabs on top it is unchanged.
+7. While a prompt (Save As, Set Label…) is open with side tabs, it replaces the text area's bottom row only, so the list stays whole. Other overlays (palette, pickers) still span the whole screen.
+8. Switching to or from side tabs re-places the panes at once; if the new text area is too narrow for the panes, the existing minimum-size rules apply as for a resize.
+9. Switching sets a status message ("Tabs on left"), adding "(the top bar is used below 60 columns)" when the terminal is narrower.

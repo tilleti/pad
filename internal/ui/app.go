@@ -45,6 +45,7 @@ type App struct {
 	menuX0       int  // screen column of the ≡ button (0 when not drawn); the same as menuBtn.x
 	menuBtn      rect // the ≡ button's cells (zero size when not drawn)
 	lay          layout
+	sideTabs     sideState             // scroll position of the side tab list (tabside.go)
 	layoutHook   func(w, h int) layout // tests only: replaces computeLayout
 	click        lastClick
 	mouseApplied bool // whether the screen's mouse reporting is on (it starts off)
@@ -57,7 +58,7 @@ type App struct {
 // NewApp returns an App over ws.
 func NewApp(ws *app.Workspace) *App {
 	cwd, _ := os.Getwd()
-	a := &App{WS: ws, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
+	a := &App{WS: ws, sideTabs: sideState{active: -1}, cwd: cwd, clip: newInternalClipboard(), RevealFolder: openFolder}
 	a.panes = a.treeFromLayout(ws.RestoredPaneLayout())
 	ws.SetListingChanged(a.listingChanged)
 	return a
@@ -172,7 +173,11 @@ func (a *App) Draw(s api.Screen) {
 		return
 	}
 	a.lay = a.computeLayout(w, h)
-	a.drawTabs(s, a.lay.tabs)
+	if a.sideActive() {
+		a.drawSideTabs(s, a.lay.tabs)
+	} else {
+		a.drawTabs(s, a.lay.tabs)
+	}
 	a.drawPanes(s)
 	a.syncViews()
 	// The find bar and the search overlay belong to the focused pane: they
@@ -183,14 +188,20 @@ func (a *App) Draw(s api.Screen) {
 	a.fsDraw(ts, fr.w, fr.h)
 	a.rvDraw(ts, fr.w, fr.h)
 	if a.menu != nil {
-		a.menu.draw(s, a.lay.tabs.y+a.lay.tabs.h-1)
+		a.drawMenu(s)
 	} else if a.pal != nil {
 		a.pal.Draw(s)
 	} else if a.pick != nil {
 		a.pick.draw(s)
 	} else if a.prompt != nil {
-		x := a.prompt.draw(s, w, h-1)
-		s.ShowCursor(x, h-1)
+		ps, pw := s, w
+		if a.sideActive() {
+			// Keep the side list whole: the prompt replaces the status line
+			// of the text area only.
+			ps, pw = view(s, a.lay.text), a.lay.text.w
+		}
+		x := a.prompt.draw(ps, pw, h-1)
+		ps.ShowCursor(x, h-1)
 	}
 }
 
@@ -539,7 +550,7 @@ func appCommands() []Command {
 			}
 		}
 	}
-	cmds := append(paneCommands(), []Command{
+	cmds := append(append(paneCommands(), tabCommands()...), []Command{
 		{"palette.go", "Palette: Go to Anywhere", on(func(a *App) { a.openPalette("") })},
 		{"palette.commands", "Palette: Show All Commands", on(func(a *App) { a.openPalette(">") })},
 		{"menu.open", "Menu: Open", on((*App).openMenu)},
