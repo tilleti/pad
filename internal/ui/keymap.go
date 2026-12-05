@@ -81,6 +81,12 @@ func buildKeymap() []Binding {
 		add(api.KeyRune, string(rune('0'+n)), alt, "tab.goto-"+string(rune('0'+n)))
 	}
 
+	// Split panes (P3-9, D-70): the only candidates that reach PAD in Ghostty,
+	// VS Code and Terminal.app. Ctrl+\ is missing in Terminal.app; Alt+\ and
+	// Alt+` arrive as other keys in VS Code.
+	add(api.KeyRune, "]", ctrl, "view.split-right")
+	add(api.KeyRune, "o", alt, "view.focus-next")
+
 	add(api.KeyBackspace, "", 0, "edit.backspace")
 	add(api.KeyDelete, "", 0, "edit.delete")
 	add(api.KeyEnter, "", 0, "edit.newline")

@@ -483,3 +483,26 @@ func TestLayoutJSONRoundTrip(t *testing.T) {
 		t.Errorf("round trip changed the layout:\n%s\n%s", data, again)
 	}
 }
+
+// TestSplitKeys: Ctrl+] splits right and Alt+O focuses the next pane (D-70),
+// the two candidates that arrive in Ghostty, VS Code and Terminal.app.
+func TestSplitKeys(t *testing.T) {
+	e := paneEnv(t)
+	e.typ("one")
+	e.send(api.KeyEvent{Key: api.KeyRune, Text: "]", Mods: api.ModCtrl})
+	ls := e.a.panes.leaves()
+	if len(ls) != 2 || e.a.panes.focus != ls[1] {
+		t.Fatalf("Ctrl+]: panes = %d, focus on new pane = %v", len(ls), len(ls) == 2 && e.a.panes.focus == ls[1])
+	}
+	e.send(altKey("o"))
+	if e.a.panes.focus != ls[0] {
+		t.Error("Alt+O should focus the other pane")
+	}
+	e.send(altKey("o"))
+	if e.a.panes.focus != ls[1] {
+		t.Error("Alt+O should wrap around")
+	}
+	if KeyHint("view.split-right") != "Ctrl+]" || KeyHint("view.focus-next") != "Alt+O" {
+		t.Errorf("hints %q %q", KeyHint("view.split-right"), KeyHint("view.focus-next"))
+	}
+}

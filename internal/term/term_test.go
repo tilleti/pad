@@ -165,3 +165,18 @@ func TestMockDraw(t *testing.T) {
 		t.Errorf("line 0 = %q, want %q", got, want)
 	}
 }
+
+// TestCtrlRightBracketForms: Ctrl+] (Split Right, D-70) arrives as the rune
+// form in every tested terminal; a legacy 0x1d (KeyGS) maps to the same.
+func TestCtrlRightBracketForms(t *testing.T) {
+	want := api.KeyEvent{Key: api.KeyRune, Text: "]", Mods: api.ModCtrl}
+	for _, ev := range []*tcell.EventKey{
+		tcell.NewEventKey(tcell.KeyGS, "", tcell.ModCtrl),
+		tcell.NewEventKey(tcell.KeyRune, "]", tcell.ModCtrl),
+		tcell.NewEventKeyEx(tcell.KeyRune, "]", tcell.ModCtrl, true, 0, 1),
+	} {
+		if got := conv(t, ev); got != want {
+			t.Errorf("%v = %#v, want %#v", ev.Key(), got, want)
+		}
+	}
+}

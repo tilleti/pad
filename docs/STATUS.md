@@ -4,9 +4,39 @@ Last updated: 2026-12-05. Read this first when resuming; then `docs/decisions.md
 
 ## Where we are
 
-**Phases 0, 1 and 2 are done and merged to `main`** (Phase 1: 2026-11-25, #21; Phase 2: 2026-12-05, #39). **Phase 3 spec approved** (`docs/phase-3.md`, D-68); branch `phase-3` is cut from `main`. The Phase 2 record below is kept for reference.
+**Phases 0, 1 and 2 are done and merged to `main`** (Phase 1: 2026-11-25, #21; Phase 2: 2026-12-05, #39). **Phase 3 is feature-complete on branch `phase-3`** (spec `docs/phase-3.md`, approved as D-68; D-69 and D-70 added during the phase), awaiting owner dogfooding.
 
-Workflow: each work item is a small PR into `phase-2`, merged once CI is green on Windows, macOS and Ubuntu. Coding agents commit locally in their worktrees; the main session reviews, pushes and opens the PRs (pushing is blocked inside agent worktrees). `phase-2` merges to `main` after owner review and dogfooding.
+Workflow: each work item is a small PR into `phase-3`, merged once CI is green on Windows, macOS and Ubuntu. Coding agents commit locally in their worktrees; the main session reviews, pushes and opens the PRs. Branches already pushed are updated with merge commits, not rebases (force-push is blocked by the auto-mode classifier); PRs are squash-merged. `phase-3` merges to `main` after owner review and dogfooding.
+
+| # | Phase 3 work item | State |
+|---|---|---|
+| 1 | Watch open files: clean reload, `[changed on disk]`, Reload from Disk / Keep Mine; two-instance test (P3-1, P3-13) | Merged (#43) |
+| 2 | Local history store, snapshot triggers, caps and pruning (P3-3 to P3-5) | Merged (#41) |
+| 3 | Real-file autosave, per-pool toggle, crash test (P3-2) | Merged (#47) |
+| 4 | Restore Previous Version overlay, Revert to Opened Version (P3-6) | Merged (#45) |
+| 5 | Chroma highlighting, whole-text lexing off the UI goroutine (P3-7, D-69) | Merged (#44) |
+| 6 | Editor, find bar and overlays draw inside a rect (P3-11) | Merged (#42) |
+| 7 | Split panes with one shared tab list, session layout (P3-8) | Merged (#46) |
+| 8 | Vertical tabs on the left or right (P3-10, D-66) | Merged (#50) |
+| 9 | Pool indicator in the title and status line (P3-12) | Merged (#49) |
+| 10 | Split keys checked in Ghostty, VS Code, Terminal.app (#48); Ctrl+] / Alt+O bound (D-70); README, keybindings, STATUS | This PR |
+
+**Acceptance criteria** (`docs/phase-3.md`):
+
+1. External change to a real file never loses either version, autosave on or off: met (tests in `internal/app` watch and autosave suites, `TestTwoInstancesSameFile`, crash test `cmd/pad/crash_autosave_test.go`).
+2. Restore Previous Version from this or an earlier session, as one undo step: met (tests).
+3. Highlighting for Go, Python, JS/TS, JSON, YAML, Markdown, shell and C in files and scratches, never delaying typing: met (tests; 1 MiB of typical Go ~0.65 s off the UI goroutine, key to frame well under 16 ms).
+4. Panes show different or the same buffer; layout restored after restart: met (tests).
+5. Tabs on top, left or right by palette, `≡` menu and mouse; persisted: met (tests).
+6. Two instances per D-24 / P3-13: met (tests).
+7. Every new action in the palette; performance targets: met locally, CI timing step green (D-67 limits).
+8. Owner dogfooding: pending. Nothing in Phase 3 has been tried in a real terminal yet, only the mock one.
+
+Bugs found and fixed during the phase (from CI): history prune vs a first snapshot (meta.json), two instances drawing the same snapshot name, an order-sensitive reload test.
+
+Implementation choices awaiting owner confirmation are in `docs/assumptions-and-open-questions.md` (Phase 2 and Phase 3 sections marked "not yet confirmed"). Worth a look first: a dirty buffer whose file changed on disk is not autosaved until you choose Reload or Keep Mine (P3-1 and P3-2 disagreed; P3-2 was followed); an unfocused pane's cursor is not shifted by edits above it in another pane.
+
+### Phase 2 record
 
 | # | Phase 2 work item | State |
 |---|---|---|
@@ -35,8 +65,6 @@ Workflow: each work item is a small PR into `phase-2`, merged once CI is green o
 7. Every new action in the palette; performance targets: met. CI timing step (run alone): go anywhere ~10–32 ms per keystroke over 5 000 scratches + 20 000 files (limit 50 ms); search first result ~20–35 ms, full search up to 1.6 s for a regex on CI runners (limit 2 s).
 8. Owner dogfooding: done 2026-12-05, no issues; one request (vertical tabs) scheduled for Phase 3 (D-66).
 
-Implementation choices awaiting owner confirmation are in `docs/assumptions-and-open-questions.md` (the Phase 2 sections marked "not yet confirmed").
-
 ## Phase 0 summary
 
 ## Key findings
@@ -48,8 +76,9 @@ Implementation choices awaiting owner confirmation are in `docs/assumptions-and-
 
 ## Next steps
 
-1. Owner: confirm or change the Phase 2 choices still marked "not yet confirmed" in `docs/assumptions-and-open-questions.md`.
-2. Agent: Phase 3 work items 1, 2, 5 and 6 in parallel (PRs into `phase-3`); then 3, 4 and 7; then 8 and 9; then 10.
+1. Owner: dogfood the `phase-3` build for about a week (criterion 8): `go build -o pad ./cmd/pad` on branch `phase-3`. Try a real file edited by another program, split panes, tabs on the left, Restore Previous Version.
+2. Owner: confirm or change the choices marked "not yet confirmed" in `docs/assumptions-and-open-questions.md`.
+3. Agent: fix what dogfooding finds; then merge `phase-3` into `main` and write the Phase 4 (LSP) spec. Phase 4 needs the first LSP languages decided (open question 6).
 
 ## Open questions still pending
 

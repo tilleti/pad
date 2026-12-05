@@ -282,3 +282,18 @@ Windows and Linux terminals (no machine yet). Optional: F1 in Terminal.app (one 
 | F10 | OK | F10 (key=288 str="" mods=0) |
 | F11 | MISSING | - |
 | F12 | OK | F12 (key=290 str="" mods=0) |
+
+
+## Split-pane key candidates (Phase 3, 2026-12-05)
+
+Run by the owner with `go run ./spikes/keyinput -guided -set split` (macOS, Option as Meta on where the terminal has the setting).
+
+| Key | Ghostty (kitty) | VS Code (kitty) | Terminal.app (legacy) |
+|---|---|---|---|
+| Ctrl+\ | OK | OK | MISSING |
+| Alt+\ | OK | MERGED (`«`) | MERGED (Ctrl+\) |
+| Alt+` | OK | MERGED (plain `` ` ``) | OK |
+| Alt+O | OK | OK | OK |
+| Ctrl+] | OK | OK | OK |
+
+Result: only Alt+O and Ctrl+] reach PAD in all three. Bound as Focus Next Pane and Split Right (D-70). Windows Terminal and Linux terminals not tested.

@@ -16,7 +16,7 @@ A terminal-native editor where **scratch is first-class**. Open it, type, close 
 
 Windows, macOS and Linux, in a terminal (TUI). Go + tcell. Single static binary, no CGO.
 
-## Try it (Phase 2, in development)
+## Try it (Phase 3, in development)
 
 Requires Go 1.27. From the repository root:
 
@@ -34,6 +34,7 @@ go run ./cmd/pad notes.txt  # also opens a file
 | Save / Save As | Ctrl+S (Save As is in the palette). Real files autosave too (750 ms after you stop typing); "File: Toggle Autosave for Files" turns that off |
 | Find / Replace | Ctrl+F / Ctrl+R |
 | Switch tab | Alt+1..9 |
+| Split right / focus next pane | Ctrl+] / Alt+O (Split Down, Close Pane and Focus Previous are in the palette and the ≡ View menu) |
 | Menu | F10, or click ≡ (at the right of the tab bar, or the first row of a side tab list) |
 | Undo / redo | Ctrl+Z / Ctrl+Y |
 | Cut / copy / paste | Ctrl+X / Ctrl+C / Ctrl+V |
@@ -52,6 +53,12 @@ The mouse works too: click to place the cursor, drag or Shift+click to select, d
 - **Search: Replace in Results…** (or Alt+P in the search results) replaces across those files. A preview shows every changed line; untick lines or files with Space, Enter applies, Esc cancels. Files changed since the search are skipped, never overwritten.
 
 Scratches live in `~/Library/Application Support/PAD/pool` on macOS (`$XDG_DATA_HOME/pad/pool` on Linux, `%LocalAppData%\PAD\pool` on Windows); use `--pool <dir>` or `PAD_POOL` for another pool. In VS Code's terminal, turn on `terminal.integrated.macOptionIsMeta` for the Alt keys.
+
+## Safe with real files
+
+- **Changed elsewhere:** if a file changes on disk while it is open and you have no unsaved edits, PAD reloads it (Ctrl+Z brings back what you had). If you do have unsaved edits, the status line shows `[changed on disk]` and PAD never writes over the file: "File: Reload from Disk" takes their version, "File: Keep Mine as Conflict Copy" saves yours beside it.
+- **Local history:** PAD keeps earlier versions of every buffer on this machine (when opened, after 30 s idle, on each Ctrl+S, before a reload, restore or replace). "File: Restore Previous Version…" lists them with a preview; Enter restores one as a single undo step. "File: Revert to Opened Version" goes straight back to how the file was when you opened it. Kept: 100 versions per buffer, 30 days (the newest 10 always), 500 MiB per pool.
+- **Highlighting** follows the file extension, in your terminal's own colours. "View: Toggle Syntax Highlighting" turns it off for a tab.
 
 ## Work and personal pools
 

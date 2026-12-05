@@ -121,6 +121,9 @@ func normalizeKey(k tcell.Key, str string, mod tcell.ModMask) (api.KeyEvent, boo
 	if k >= tcell.KeyF1 && k <= tcell.KeyF12 {
 		return api.KeyEvent{Key: api.KeyF1 + api.Key(k-tcell.KeyF1), Mods: mods}, true
 	}
+	if k == tcell.KeyGS { // a legacy Ctrl+] (0x1d); tcell usually reports the rune form
+		return api.KeyEvent{Key: api.KeyRune, Text: "]", Mods: mods | api.ModCtrl}, true
+	}
 	if k >= tcell.KeyCtrlA && k <= tcell.KeyCtrlZ {
 		return api.KeyEvent{Key: api.KeyRune, Text: string(rune('a' + (k - tcell.KeyCtrlA))), Mods: mods | api.ModCtrl}, true
 	}
