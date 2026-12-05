@@ -132,6 +132,8 @@ func buildRegistry() []Command {
 			e.Wrap, e.wrapToggled = !e.Wrap, true
 		}},
 
+		Command{"view.syntax", "View: Toggle Syntax Highlighting", func(e *Editor) { e.synOff = !e.synOff }},
+
 		Command{"app.quit", "PAD: Quit", func(e *Editor) { e.quit = true }},
 	)
 	cmds = append(cmds, appCommands()...)

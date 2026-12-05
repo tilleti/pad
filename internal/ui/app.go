@@ -191,6 +191,7 @@ func (a *App) Draw(s api.Screen) {
 		e.Wrap = wrapByDefault(d)
 	}
 	a.findPrepare(e, h)
+	a.synPrepare(e, d)
 	e.drawAt(s, headerRows, w, h-headerRows)
 	a.syncViews()
 	a.findDraw(s, w, h)

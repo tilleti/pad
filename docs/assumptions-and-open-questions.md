@@ -216,3 +216,16 @@ Owner request after dogfooding Phase 2. D-45 left vertical tabs as a possible Ph
 5. Later, if wanted: group rows under `#label` headings (pairs well with labels, D-60), and a drag-to-resize edge.
 
 **Recommended timing:** not in Phase 2 (feature-complete and dogfooded; adding layout work now reopens it). Do it in Phase 3, right after split panes: both need "editor in a rectangle", and designing split panes with a sidebar in mind avoids doing that refactor twice. Confirmed by the owner (D-66).
+
+## Syntax highlighting: behavior chosen in Phase 3 work item 5 (not yet confirmed)
+
+- **Lexer choice**: Chroma's own filename matching on `file<ext>` (so `.go`, `.py`, `.ts`, `.tsx`, `.json`, `.yaml`, `.md`, `.sh`, `.c`, `.h`, and the rest of Chroma's list). Chroma's "plaintext"/fallback lexer counts as none. Extensions with no lexer, and scratches without an extension, stay plain. Content sniffing (shebang lines) is not used.
+- **Classes and colours**: keyword (magenta, ANSI 5), string (green), comment (grey, ANSI 8), number (yellow, ANSI 3), type and builtin (cyan, ANSI 6), punctuation and operators (dim). Chroma's preprocessor tokens (`#include`) count as keywords, markdown headings as keywords, and tag names (JSON/YAML keys, HTML tags) and decorators as type. Names, functions and variables stay plain. Grey comments can be hard to read on a few terminal schemes; a theme (Phase 5) is the fix.
+- **Precedence in drawing**: find match, then selection, then syntax colour.
+- **Debounce**: a fixed 30 ms after the first edit that follows a result (not restarted by each key, so a long typing burst still refreshes colours every ~30 ms plus lexing time). A tab's first look at its text starts at once, without the wait.
+- **Only one worker per tab**: edits during a lexing run wait for it to finish, then a new run starts (30 ms later).
+- **First edited line** is found by comparing the buffer's lines with the lines the result was computed from (unchanged lines share the same string, so the check is fast), not by hooks in the buffer. Colours for a line after an edit that changes a multi-line construct (a comment opened above) therefore show only after the new result arrives, up to ~one lexing run.
+- **Limits**: over 2 MiB: nothing highlighted. A line over 4 000 bytes is fed to the lexer as an empty line and gets no colours; lines around it are still lexed.
+- **Large texts are lexed in chunks in parallel**: Chroma lexes about 1.3 MB/s on one core, so a 1 MiB file would take about 800 ms and miss the 300 ms target. Above 256 KiB the text is cut at blank lines into up to 8 chunks lexed on separate cores (1 MiB: about 250 ms on a 10-core machine; slower with fewer cores). A multi-line comment, raw string or markdown fence that contains a blank line at a cut can mis-colour the rest of its chunk. Below 256 KiB lexing is exact. If this is not acceptable, the alternative is a lower limit on highlighted file size or a single-core run that can take 0.8 s for 1 MiB.
+- **Toggle**: "View: Toggle Syntax Highlighting" is per tab, on by default, and not saved in the session (a restart turns it on again), like the word wrap toggle's per-tab status.
+- **Colours need terminals with ANSI colour**: no fallback for monochrome terminals.

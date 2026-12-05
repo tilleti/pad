@@ -108,6 +108,20 @@ func toTcell(st api.Style) tcell.Style {
 		return tcell.StyleDefault.Background(tcell.ColorOlive).Foreground(tcell.ColorWhite)
 	case api.StyleMatchCurrent:
 		return tcell.StyleDefault.Background(tcell.ColorYellow).Foreground(tcell.ColorBlack).Bold(true)
+	// Syntax colours are the terminal's own 16 ANSI colours, so they follow
+	// its light or dark scheme (no themes until Phase 5).
+	case api.StyleKeyword:
+		return tcell.StyleDefault.Foreground(tcell.ColorPurple)
+	case api.StyleString:
+		return tcell.StyleDefault.Foreground(tcell.ColorGreen)
+	case api.StyleComment:
+		return tcell.StyleDefault.Foreground(tcell.ColorGray)
+	case api.StyleNumber:
+		return tcell.StyleDefault.Foreground(tcell.ColorOlive)
+	case api.StyleType:
+		return tcell.StyleDefault.Foreground(tcell.ColorTeal)
+	case api.StylePunct:
+		return tcell.StyleDefault.Dim(true)
 	}
 	return tcell.StyleDefault
 }

@@ -54,7 +54,7 @@ var menuOrder = []string{
 	"file.open", "file.save", "file.save-as", "file.delete", "app.reveal-pool", "app.quit",
 	"edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste",
 	"select.all", "select.line",
-	"view.wrap", "view.mouse",
+	"view.wrap", "view.syntax", "view.mouse",
 	"palette.go",
 	"scratch.set-label", "scratch.pin", "scratch.set-language", "scratch.delete",
 	"tab.new", "tab.close", "tab.next", "tab.prev",

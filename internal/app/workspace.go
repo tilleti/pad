@@ -728,6 +728,12 @@ func (ws *Workspace) Tick() {
 // a func and calls it on its own goroutine.
 func (ws *Workspace) Results() <-chan func() { return ws.results }
 
+// Post queues f to run on the event loop's goroutine, like the outcome of a
+// background write (the loop redraws after it). Call it from other
+// goroutines only (a timer, a worker): it blocks while the queue is full, so
+// calling it from the loop itself could deadlock.
+func (ws *Workspace) Post(f func()) { ws.results <- f }
+
 // launch runs t on a new goroutine. busy is set until its outcome is applied.
 func (ws *Workspace) launch(busy *bool, t task) {
 	*busy = true
