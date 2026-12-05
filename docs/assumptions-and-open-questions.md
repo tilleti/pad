@@ -244,3 +244,12 @@ Choices the P3-1 and P3-13 rows left open. Code: `internal/app/watch.go`.
 7. "File: Reload from Disk" runs synchronously (one file read), drops unsaved edits for the disk version as one undo step and says so in the status line. Local history does not exist yet, so Ctrl+Z is the only safety net until P3-4 adds the snapshot (marked with `TODO(P3-4)`). "File: Keep Mine as Conflict Copy" is `Save`: it writes a conflict copy if the file changed, and is an ordinary save if it did not. Both are in the palette and the `≡` File menu, with no key.
 8. Two instances (P3-13) need nothing more: each Workspace watches its own tabs. Tested in one process with two Workspaces on one pool (`TestTwoInstancesSameScratch`).
 9. A change with the same size and the same mtime is invisible to `store.Check` (it trusts them without reading); external writers that preserve both are not detected. This is the same rule saves use.
+
+## Editor in a rectangle: choices in Phase 3 work item 6 (not yet confirmed)
+
+1. `rect{x, y, w, h}` and `layout{tabs, text}` live in `internal/ui/layout.go`; `App.Draw` computes the layout once per frame (`computeLayout`) and everything reads `App.lay`. The editor rect includes the editor's status line; the find bar and search overlays sit inside it.
+2. Drawing code is not rewritten to add an x offset. A `subScreen` view (`view(s, r)`) shifts coordinates by the rect's corner and clips to it (a wide character that would spill past the right edge is dropped). The editor, find bar, search overlays and tab bar draw in their own rect's coordinates; hit areas that code records (the search overlay's) are therefore rect-local, and mouse events are translated into them.
+3. Mouse mapping uses the editor's rect (`Editor.rect`): clicks outside it are not text clicks; dragging left of it selects to the line start.
+4. Tab hits are `{x0, x1, y, i}` in screen coordinates, and the ≡ button is `App.menuBtn` (a rect), so a vertical list can record one hit per row with the same x0/x1. `App.menuX0` is kept as the button's column for existing tests.
+5. The palette, picker, prompt and ≡ menu stay screen-centred/right-aligned; the menu drops below the tab bar's last row.
+6. Tests set a different layout with the unexported `App.layoutHook`; no setting or command exists.
