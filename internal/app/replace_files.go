@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tilleti/pad/internal/buffer"
+	"github.com/tilleti/pad/internal/history"
 	"github.com/tilleti/pad/internal/pool"
 	"github.com/tilleti/pad/internal/search"
 	"github.com/tilleti/pad/internal/store"
@@ -481,6 +482,7 @@ func (ws *Workspace) replaceInTab(d *Doc, f *ReplaceFile, items []ReplaceItem, m
 			Text: e.New,
 		})
 	}
+	ws.Snapshot(d, history.BeforeReplace) // local history keeps the text the edit replaces
 	n := b.ReplaceRanges(rs)
 	if n == 0 {
 		return skipped(name, SkipNoChange, "nothing to change")
