@@ -242,7 +242,7 @@ The store is `internal/history`; the triggers are in `internal/app/history.go`. 
 6. **Snapshots are best effort.** A failed history write is not reported to the user (the text is still in the buffer and on disk). All history disk work runs on worker goroutines; snapshot times are taken on the UI goroutine, so names follow the order of events.
 7. **Save As** of a scratch renames its history folder to the new file key (merging into an existing folder for that path) and then adds a `promoted` snapshot. Save As of a file tab stores a `saved` snapshot under the new path's key; the old path keeps its history.
 8. **Retention.** Age is judged from the time in the file name, not the file's mtime. The pool cap measures bytes on disk (header included). A key whose last snapshot is pruned loses its folder and `meta.json`. Pruning runs once at startup and then every hour of the workspace clock, and its next run is part of `Workspace.NextDeadline`, so an idle editor wakes once an hour.
-9. **Not done here:** the Restore Previous Version UI, and the calls to `Snapshot` before reload and before restore (they belong to the file-watching and restore work items).
+9. **Not done here:** (the Restore Previous Version UI and the before-restore call are done: see "Restore previous version" below) the calls to `Snapshot` before reload and before restore (they belong to the file-watching and restore work items).
 
 ## Editor in a rectangle: choices in Phase 3 work item 6 (not yet confirmed)
 
@@ -252,3 +252,17 @@ The store is `internal/history`; the triggers are in `internal/app/history.go`. 
 4. Tab hits are `{x0, x1, y, i}` in screen coordinates, and the ≡ button is `App.menuBtn` (a rect), so a vertical list can record one hit per row with the same x0/x1. `App.menuX0` is kept as the button's column for existing tests.
 5. The palette, picker, prompt and ≡ menu stay screen-centred/right-aligned; the menu drops below the tab bar's last row.
 6. Tests set a different layout with the unexported `App.layoutHook`; no setting or command exists.
+
+## Restore previous version: behavior chosen in Phase 3 work item 4 (not yet confirmed)
+
+P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.go`, `internal/app/linediff.go`); these are the details the spec leaves open.
+
+1. **Commands.** "File: Restore Previous Version…" (`file.restore-version`) and "File: Revert to Opened Version" (`file.revert-opened`), in the palette and the `≡` File menu, no key. A never-written scratch, a read-only buffer and a file with no snapshots give a status message and no overlay. Revert says so when there is no `opened` snapshot, and when the text already equals it.
+2. **List.** One row per snapshot, newest first: age (same formatter as go-anywhere: `now`, `5m`, `2h`, `3d`, `4w`, `1y`), the reason in words (`before reload`), size, and `+added −removed`. Counts are what restoring *would do*: added lines are in the version but not in the current text, removed lines are in the current text only. `same` when the lines are equal.
+3. **Filter** is a case-insensitive substring match on the age text *and* the reason words ("2h", "saved", "idle"). The selection stays on the same snapshot when it still matches.
+4. **Counts fill in after.** The list opens at once (it reads only the snapshot headers); line counts are computed on worker goroutines in batches of 10 snapshots and delivered through the workspace results channel (`…` until then). The diff is exact (Myers, after cutting the common start and end) up to 3 000 differing lines; beyond that the count is an estimate (lines counted without order) shown with a `~`.
+5. **Preview** shows only the first difference, not the whole diff: two lines of context, then the differing stretch (`-` lines of the current text, `+` lines of the version), as many as fit, then "… N more changed lines". It is computed from the line where the texts first differ to where they start to agree again at the end.
+6. **Restore.** Takes a `before-restore` snapshot of the current text (skipped by the store when it equals the newest snapshot), then replaces the whole text with one `ReplaceRanges` (one undo step); the cursor goes to the first changed line. Restoring text identical to the current text does nothing and says so. The buffer is then simply edited, so autosave and the normal save rules apply.
+7. **Mouse.** Click selects, a second click on the same row within 400 ms restores, the wheel moves the selection (the preview follows). Clicks elsewhere are ignored; Esc closes.
+8. **Snapshots in flight.** Opening the list first waits for pending history writes (`Drain`), so a snapshot taken a moment ago is listed. The text compared against is the buffer as it was when the overlay opened (the overlay is modal).
+9. **Size.** The overlay draws nothing in a text area under 5 rows or 20 columns.
