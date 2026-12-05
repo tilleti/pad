@@ -20,13 +20,15 @@ const prefsName = "prefs.json"
 type prefsFile struct {
 	Version      int     `json:"version"`
 	MouseOff     bool    `json:"mouse_off"`
-	SearchFolder string  `json:"search_folder,omitempty"` // "" = the launch folder
-	CurrentLabel *string `json:"current_label,omitempty"` // nil = guess from the launch folder; "" = none
+	NoFileSave   bool    `json:"files_autosave_off,omitempty"` // P3-2: true = real files do not autosave
+	SearchFolder string  `json:"search_folder,omitempty"`      // "" = the launch folder
+	CurrentLabel *string `json:"current_label,omitempty"`      // nil = guess from the launch folder; "" = none
 }
 
 // prefsData is the in-memory copy of prefsFile.
 type prefsData struct {
 	mouseOff     bool
+	filesManual  bool // real files do not autosave (P3-2); the default is that they do
 	searchFolder string
 	curLabel     *string
 }
@@ -42,13 +44,13 @@ func (ws *Workspace) loadPrefs() {
 	if json.Unmarshal(data, &pf) != nil {
 		return // unreadable: keep the defaults
 	}
-	ws.prefs = prefsData{mouseOff: pf.MouseOff, searchFolder: pf.SearchFolder, curLabel: pf.CurrentLabel}
+	ws.prefs = prefsData{mouseOff: pf.MouseOff, filesManual: pf.NoFileSave, searchFolder: pf.SearchFolder, curLabel: pf.CurrentLabel}
 }
 
 // savePrefs writes every preference. The new values apply even if the write
 // fails; the error is for the caller to show.
 func (ws *Workspace) savePrefs() error {
-	pf := prefsFile{Version: 1, MouseOff: ws.prefs.mouseOff, SearchFolder: ws.prefs.searchFolder, CurrentLabel: ws.prefs.curLabel}
+	pf := prefsFile{Version: 1, MouseOff: ws.prefs.mouseOff, NoFileSave: ws.prefs.filesManual, SearchFolder: ws.prefs.searchFolder, CurrentLabel: ws.prefs.curLabel}
 	data, _ := json.Marshal(pf) // plain struct: cannot fail
 	_, err := store.Write(ws.prefsPath(), data, 0o600)
 	return err
@@ -60,6 +62,20 @@ func (ws *Workspace) MouseEnabled() bool { return !ws.prefs.mouseOff }
 // SetMouseEnabled changes the mouse choice and records it in local state.
 func (ws *Workspace) SetMouseEnabled(on bool) error {
 	ws.prefs.mouseOff = !on
+	return ws.savePrefs()
+}
+
+// AutosaveFiles reports whether real files autosave in this pool (P3-2;
+// default on). It is read from local state at startup, so a change made by
+// another instance applies at this one's next start.
+func (ws *Workspace) AutosaveFiles() bool { return !ws.prefs.filesManual }
+
+// SetAutosaveFiles turns real-file autosave on or off for this pool on this
+// machine. Turning it off needs nothing more: dirty files fall back to
+// recovery copies at the next Tick. Turning it on lets dirty files autosave
+// (their recovery copies are removed once the file is written).
+func (ws *Workspace) SetAutosaveFiles(on bool) error {
+	ws.prefs.filesManual = !on
 	return ws.savePrefs()
 }
 

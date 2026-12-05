@@ -18,6 +18,8 @@ type env struct {
 	dirs  state.Dirs
 	clock *FakeClock
 	work  string // a folder for real files
+	// manual starts every workspace with real-file autosave off.
+	manual bool
 }
 
 func newEnv(t *testing.T) *env {
@@ -31,6 +33,14 @@ func newEnv(t *testing.T) *env {
 	}
 }
 
+// newManualEnv is newEnv with real-file autosave off: the Phase 1/2 behaviour
+// (Ctrl+S saves, dirty files get recovery copies).
+func newManualEnv(t *testing.T) *env {
+	e := newEnv(t)
+	e.manual = true
+	return e
+}
+
 func (e *env) start(files ...string) *Workspace {
 	e.t.Helper()
 	if err := os.MkdirAll(e.work, 0o755); err != nil {
@@ -39,6 +49,11 @@ func (e *env) start(files ...string) *Workspace {
 	ws, err := Start(StartOptions{Dirs: e.dirs, Files: files, Clock: e.clock})
 	if err != nil {
 		e.t.Fatal(err)
+	}
+	if e.manual {
+		if err := ws.SetAutosaveFiles(false); err != nil {
+			e.t.Fatal(err)
+		}
 	}
 	// Release the instance lock before t.TempDir's cleanup runs (cleanups run
 	// last-in first-out): Windows cannot delete a file that is still open.
@@ -369,7 +384,7 @@ func TestScratchDeletedElsewhere(t *testing.T) {
 }
 
 func TestSaveAsPromotesScratch(t *testing.T) {
-	e := newEnv(t)
+	e := newManualEnv(t)
 	ws := e.start()
 	d := ws.ActiveDoc()
 	d.Buf.Type("Hello world")
@@ -415,7 +430,7 @@ func TestSaveAsPromotesScratch(t *testing.T) {
 }
 
 func TestSaveAsFileSwitchesPath(t *testing.T) {
-	e := newEnv(t)
+	e := newManualEnv(t)
 	src := e.writeFile("a.txt", "AAA")
 	ws := e.start(src)
 	d := ws.ActiveDoc()
@@ -434,7 +449,7 @@ func TestSaveAsFileSwitchesPath(t *testing.T) {
 }
 
 func TestSaveRealFile(t *testing.T) {
-	e := newEnv(t)
+	e := newManualEnv(t)
 	path := e.writeFile("f.txt", "base")
 	ws := e.start(path)
 	d := ws.ActiveDoc()
@@ -483,7 +498,7 @@ func TestSaveRealFile(t *testing.T) {
 }
 
 func TestRecoveryAfterCrash(t *testing.T) {
-	e := newEnv(t)
+	e := newManualEnv(t)
 	path := e.writeFile("doc.txt", "base")
 	ws := e.start(path)
 	d := ws.ActiveDoc()
@@ -520,7 +535,7 @@ func TestRecoveryAfterCrash(t *testing.T) {
 }
 
 func TestRecoveryOfFileChangedMeanwhile(t *testing.T) {
-	e := newEnv(t)
+	e := newManualEnv(t)
 	path := e.writeFile("doc.txt", "base")
 	ws := e.start(path)
 	ws.ActiveDoc().Buf.Type("mine ")
@@ -551,7 +566,7 @@ func TestRecoveryOfFileChangedMeanwhile(t *testing.T) {
 }
 
 func TestCloseTab(t *testing.T) {
-	e := newEnv(t)
+	e := newManualEnv(t)
 	ws := e.start()
 	first := ws.ActiveDoc()
 	// Empty never-saved scratch just disappears; the last tab is replaced.

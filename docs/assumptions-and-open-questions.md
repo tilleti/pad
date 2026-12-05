@@ -294,3 +294,15 @@ P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.
 7. **Mouse.** Click selects, a second click on the same row within 400 ms restores, the wheel moves the selection (the preview follows). Clicks elsewhere are ignored; Esc closes.
 8. **Snapshots in flight.** Opening the list first waits for pending history writes (`Drain`), so a snapshot taken a moment ago is listed. The text compared against is the buffer as it was when the overlay opened (the overlay is modal).
 9. **Size.** The overlay draws nothing in a text area under 5 rows or 20 columns.
+
+## Real-file autosave: behavior chosen in Phase 3 work item 3 (not yet confirmed)
+
+1. The setting is `files_autosave_off` in the pool's `prefs.json` (machine-local, per pool, absent = on). It is read at startup; the palette and ≡ File menu command is "File: Toggle Autosave for Files" (`file.autosave`).
+2. A file autosaves when: the setting is on, it is not read-only, its last known size is at most 10 MiB, it is not `[changed on disk]` and not `[deleted on disk]`. Otherwise it keeps the Phase 2 recovery copy (D-40). The size test uses the size recorded at last read or write, not the live buffer size.
+3. A file tab that moved to a conflict copy after a conflict (the tab then points at the conflict file) autosaves into that copy like any other file: the conflict copy is ours, and the original is never written again.
+4. Autosave and recovery copies never run for the same version: a dirty autosavable file is written to the file itself at the usual debounce (750 ms / 5 s, tab switch, focus loss, close, quit), and that write removes the recovery copy. A crash before the autosave therefore loses at most what the recovery copy debounce already allowed (the same 750 ms / 5 s windows). Files that are not autosaved, and every file while the setting is off, get recovery copies exactly as before.
+5. Turning the setting on while a file is dirty autosaves it at once (its recovery copy is removed after the write); turning it off sends dirty files back to recovery copies at the next tick.
+6. A recovered buffer (D-40) in a pool with autosave on is written back to its file at the first tick after startup, through the usual conflict check (the recovery copy keeps the stamp of the file the text was based on, so a file changed meanwhile gets a conflict copy, not an overwrite).
+7. A failed autosave (folder gone, disk full) leaves the dot, shows "Save failed", and retries after the usual debounce instead of in a loop.
+8. Autosaves are silent on success and take no `saved` history snapshot; only Ctrl+S does. Idle snapshots (P3-4) cover autosaved text.
+9. Status line: while the setting is off, every file tab shows `[autosave off]` as a lasting flag (like `[read-only]`), so the reason a dot stays on is visible. Scratch tabs never show it.

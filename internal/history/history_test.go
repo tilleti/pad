@@ -395,3 +395,36 @@ func TestForeignFilesTolerated(t *testing.T) {
 		t.Errorf("read %q", b)
 	}
 }
+
+// TestSameNameIsNotReused: a snapshot name already on disk (another instance,
+// same nanosecond, same random letters) is never written over.
+func TestSameNameIsNotReused(t *testing.T) {
+	s, _ := newStore(t)
+	frozen := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return frozen }
+	names := []string{"aaaa", "aaaa", "bbbb"}
+	old := randName
+	randName = func() string { n := names[0]; names = names[1:]; return n }
+	defer func() { randName = old }()
+
+	for _, text := range []string{"first", "second"} {
+		if _, _, err := s.Add("k", Meta{ID: "k"}, []byte(text), Idle); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := s.List("k")
+	if len(l) != 2 {
+		t.Fatalf("%d snapshots, want 2", len(l))
+	}
+	for _, want := range []string{"first", "second"} {
+		found := false
+		for _, sn := range l {
+			if b, _ := s.Read("k", sn.Name); string(b) == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%q lost", want)
+		}
+	}
+}

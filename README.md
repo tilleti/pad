@@ -31,7 +31,7 @@ go run ./cmd/pad notes.txt  # also opens a file
 | Go anywhere (tabs, scratches, files) | Ctrl+P |
 | Every command | Ctrl+P, then type `>` (F1 where your terminal sends it) |
 | Open folder or file | Ctrl+O |
-| Save / Save As | Ctrl+S (Save As is in the palette) |
+| Save / Save As | Ctrl+S (Save As is in the palette). Real files autosave too (750 ms after you stop typing); "File: Toggle Autosave for Files" turns that off |
 | Find / Replace | Ctrl+F / Ctrl+R |
 | Switch tab | Alt+1..9 |
 | Menu | F10, or click ≡ at the right of the tab bar |
