@@ -247,3 +247,23 @@ func TestHomeEnd(t *testing.T) {
 		t.Errorf("blank Home: %d", c.Pos.Col)
 	}
 }
+
+func TestSwapCursorKeepsUndoGroup(t *testing.T) {
+	b, _ := New([]byte("abc\ndef"))
+	b.Type("x")
+	b.Type("y") // one undo group: typing in place
+	old := b.SwapCursor(b.CursorAt(Pos{Line: 1, Col: 1}))
+	if b.Cursor().Pos != (Pos{Line: 1, Col: 1}) {
+		t.Fatalf("cursor = %+v", b.Cursor().Pos)
+	}
+	b.SwapCursor(old)
+	b.Type("z") // continues the same group
+	b.Undo()
+	if got := b.Line(0); got != "abc" {
+		t.Errorf("one undo should remove xyz, line = %q", got)
+	}
+	b.SwapCursor(Cursor{Pos: Pos{Line: 99, Col: 99}})
+	if c := b.Cursor(); c.Pos.Line != 1 {
+		t.Errorf("out-of-range cursor not clamped: %+v", c.Pos)
+	}
+}

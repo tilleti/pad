@@ -36,7 +36,7 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 | Cut / Copy / Paste | Ctrl+X / Ctrl+C / Ctrl+V | Ctrl+C is not SIGINT in raw mode |
 | Select all | Ctrl+A | |
 | Quit | Ctrl+Q, or "Quit" in the palette | VS Code keeps Ctrl+Q. Closing the terminal is also safe: text is already saved |
-| Split pane | palette (key TBD) | |
+| Split panes | palette only for now (keys: P3-9): View: Split Right, View: Split Down, View: Close Pane, View: Focus Next Pane, View: Focus Previous Pane; also in the ≡ View menu. A click focuses a pane | Candidates to test: Ctrl+\ to split right, Alt+` or Alt+O to focus the next pane |
 | Restore previous version | palette | |
 
 | Select up/down, to line start/end | Shift+arrows, Shift+Home/End | Terminal.app does not send Shift+Up/Down or Shift+Home/End: palette commands (select line, select to start/end, expand selection) always work; see setup tips |
