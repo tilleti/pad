@@ -37,7 +37,7 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 | Select all | Ctrl+A | |
 | Quit | Ctrl+Q, or "Quit" in the palette | VS Code keeps Ctrl+Q. Closing the terminal is also safe: text is already saved |
 | Split pane | palette (key TBD) | |
-| Restore previous version | palette | |
+| Restore previous version, revert to opened version | palette and `≡` File menu (no key) | "File: Restore Previous Version…", "File: Revert to Opened Version" |
 
 | Select up/down, to line start/end | Shift+arrows, Shift+Home/End | Terminal.app does not send Shift+Up/Down or Shift+Home/End: palette commands (select line, select to start/end, expand selection) always work; see setup tips |
 

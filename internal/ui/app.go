@@ -28,11 +28,12 @@ type App struct {
 	scrH    int
 	pick    *picker // non-nil while the Ctrl+O folder picker is open
 	clip    Clipboard
-	cwd     string      // folder Save As and Open start from
-	recent  []string    // command IDs last run from the palette, newest first
-	any     *anywhere   // go-anywhere results (anywhere.go)
-	fsrch   *fileSearch // the search-in-files overlay while open (filesearch.go)
-	fsLast  *fileSearch // the last search, for Search: Show Last Results
+	cwd     string       // folder Save As and Open start from
+	recent  []string     // command IDs last run from the palette, newest first
+	any     *anywhere    // go-anywhere results (anywhere.go)
+	fsrch   *fileSearch  // the search-in-files overlay while open (filesearch.go)
+	rv      *restoreView // the Restore Previous Version overlay while open (restore.go)
+	fsLast  *fileSearch  // the last search, for Search: Show Last Results
 
 	// Mouse state (mouse.go). tabHits and menuX0 are the tab bar's layout as
 	// of the last Draw; menuX0 is 0 when the ≡ button is not drawn.
@@ -93,6 +94,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			if p.handleKey(ev) && a.prompt == p {
 				a.prompt = nil
 			}
+		} else if a.rv != nil {
+			act = a.restoreKey(ev)
 		} else if a.fsrch != nil {
 			act = a.fsKey(ev)
 		} else if a.find.bar != nil {
@@ -112,6 +115,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.pick.handlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
+		} else if a.rv != nil {
+			a.restorePaste(ev.Text)
 		} else if a.fsrch != nil {
 			a.fsrch.paste(ev.Text)
 		} else if a.find.bar != nil {
@@ -204,6 +209,7 @@ func (a *App) Draw(s api.Screen) {
 	ts := view(s, a.lay.text)
 	a.findDraw(ts, a.lay.text.w, a.lay.text.h)
 	a.fsDraw(ts, a.lay.text.w, a.lay.text.h)
+	a.rvDraw(ts, a.lay.text.w, a.lay.text.h)
 	if a.menu != nil {
 		a.menu.draw(s, a.lay.tabs.y+a.lay.tabs.h-1)
 	} else if a.pal != nil {

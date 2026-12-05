@@ -185,10 +185,11 @@ func TestReloadKeepsOldTextInHistory(t *testing.T) {
 	if got := string(d.Buf.Bytes()); got != "theirs 1, longer\n" {
 		t.Fatalf("text = %q", got)
 	}
-	// "base" is already stored as the opened version; identical text is not
-	// stored twice, so the reload adds nothing new here.
-	if got := snaps(t, ws, d); len(got) != 1 || got[0] != "opened:base\n" {
-		t.Fatalf("history = %q, want just opened:base", got)
+	// "base" is stored once: as the opened version and the before-reload
+	// version are the same text, whichever background write lands second is
+	// skipped as a duplicate (the order between the two writers is not fixed).
+	if got := snaps(t, ws, d); len(got) != 1 || (got[0] != "opened:base\n" && got[0] != "before-reload:base\n") {
+		t.Fatalf("history = %q, want base stored once", got)
 	}
 
 	e.clock.Advance(time.Millisecond) // snapshot names sort by the (fake) time
