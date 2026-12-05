@@ -13,6 +13,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 
 	"github.com/tilleti/pad/internal/buffer"
+	"github.com/tilleti/pad/internal/history"
 	"github.com/tilleti/pad/internal/pool"
 	"github.com/tilleti/pad/internal/store"
 )
@@ -346,7 +347,7 @@ func (ws *Workspace) replaceFromDisk(d *Doc, data []byte, cur store.Stamp) bool 
 		return false
 	}
 	if string(b.Bytes()) != string(data) {
-		// TODO(P3-4): local-history snapshot of the old text before reload
+		ws.Snapshot(d, history.BeforeReload) // local history keeps the text the reload replaces (P3-4)
 		last := b.LineCount() - 1
 		was := b.Cursor().Pos
 		b.ReplaceRanges([]buffer.Replacement{{

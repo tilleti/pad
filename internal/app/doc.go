@@ -48,10 +48,12 @@ type Doc struct {
 
 	stamp store.Stamp // identity of our file as last read or written
 
-	seen      uint64 // buffer version observed by the last Observe
-	persisted uint64 // buffer version safely on disk (pool file, file or recovery copy)
-	lastEdit  time.Time
-	firstEdit time.Time // first edit since the last save started; caps the debounce
+	seen       uint64    // buffer version observed by the last Observe
+	persisted  uint64    // buffer version safely on disk (pool file, file or recovery copy)
+	histVer    uint64    // buffer version last handed to local history
+	histIdleAt time.Time // when the last idle snapshot was taken
+	lastEdit   time.Time
+	firstEdit  time.Time // first edit since the last save started; caps the debounce
 
 	inflight    bool // a background write for this doc is running
 	urgent      bool // write as soon as possible (tab switch, focus loss, Ctrl+S)

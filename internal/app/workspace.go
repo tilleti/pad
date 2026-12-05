@@ -9,9 +9,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tilleti/pad/internal/buffer"
+	"github.com/tilleti/pad/internal/history"
 	"github.com/tilleti/pad/internal/pool"
 	"github.com/tilleti/pad/internal/state"
 	"github.com/tilleti/pad/internal/store"
@@ -62,6 +64,11 @@ type Workspace struct {
 	listing  listingState // Ctrl+P lists, see listing.go
 	searches searchLife   // running file searches, see search.go
 	watch    watchState   // fsnotify + external-change checks, see watch.go
+
+	hist    *history.Store // local history, see history.go
+	histMu  sync.Mutex     // serializes this process's history writers
+	pruneAt time.Time      // when the history caps are next applied
+	pruning bool           // a prune is running
 }
 
 // Start opens the pool, takes the instance lock and builds the workspace: the
@@ -88,6 +95,8 @@ func Start(opt StartOptions) (*Workspace, error) {
 		pool: p, stateDir: sd, lock: lock, first: first, clock: clock,
 		results: make(chan func(), 64),
 	}
+	ws.hist = history.New(filepath.Join(sd, historyDirName), clock.Now)
+	ws.historyPrune() // at startup, off the UI goroutine
 	ws.loadPrefs()
 	if first {
 		ws.restoreSession()
@@ -186,6 +195,7 @@ func (ws *Workspace) loadScratch(id string) (*Doc, error) {
 	d := ws.newDoc(buf, Scratch)
 	d.ID, d.Ext, d.stamp = s.ID, s.Ext, st
 	d.Label, d.Pinned = s.Label, s.Pinned
+	ws.snapshotOpened(d)
 	return d, nil
 }
 
@@ -205,6 +215,7 @@ func (ws *Workspace) loadFile(path string) (*Doc, error) {
 	}
 	d := ws.newDoc(buf, File)
 	d.Path, d.stamp = abs, st
+	ws.snapshotOpened(d)
 	return d, nil
 }
 
@@ -397,6 +408,7 @@ func (ws *Workspace) Save(d *Doc) {
 		return
 	}
 	d.explicit = true
+	ws.Snapshot(d, history.Saved)
 	ws.Tick()
 }
 
@@ -473,6 +485,7 @@ func (ws *Workspace) SaveAsOverwrite(d *Doc, dest string, asked store.Stamp) err
 func (ws *Workspace) saveAs(d *Doc, abs string, replace *store.Stamp) error {
 	ws.waitDoc(d)
 	data := d.Buf.Bytes()
+	oldID, wasScratch := d.ID, d.Kind == Scratch
 	var (
 		st  store.Stamp
 		err error
@@ -522,6 +535,11 @@ func (ws *Workspace) saveAs(d *Doc, abs string, replace *store.Stamp) error {
 	d.persisted = d.seen
 	d.hasRecovery = false
 	removeRecovery(ws.stateDir, abs) // a stale copy for a file we just wrote
+	if wasScratch {
+		ws.promoteHistory(d, oldID, data, d.seen)
+	} else {
+		ws.snapshotData(d, data, d.seen, history.Saved)
+	}
 	ws.setStatus("Saved as %s", abs)
 	return nil
 }
@@ -705,6 +723,14 @@ func (ws *Workspace) NextDeadline() (t time.Time, ok bool) {
 			t, ok = dl, true
 		}
 	}
+	for _, d := range ws.docs {
+		if dl, has := ws.historyDeadline(d); has && (!ok || dl.Before(t)) {
+			t, ok = dl, true
+		}
+	}
+	if !ws.pruning && (!ok || ws.pruneAt.Before(t)) {
+		t, ok = ws.pruneAt, true
+	}
 	if dl, has := ws.sessionDeadline(now); has && (!ok || dl.Before(t)) {
 		t, ok = dl, true
 	}
@@ -720,6 +746,14 @@ func (ws *Workspace) Tick() {
 		if dl, ok := ws.deadline(d, now); ok && !dl.After(now) {
 			ws.launch(&d.inflight, ws.taskFor(d))
 		}
+	}
+	for _, d := range ws.docs {
+		if dl, ok := ws.historyDeadline(d); ok && !dl.After(now) {
+			ws.Snapshot(d, history.Idle)
+		}
+	}
+	if !ws.pruning && !ws.pruneAt.After(now) {
+		ws.historyPrune()
 	}
 	if dl, ok := ws.sessionDeadline(now); ok && !dl.After(now) {
 		ws.launch(&ws.sess.inflight, ws.sessionTask())
@@ -864,6 +898,7 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 				d.missing = false
 				if explicit {
 					ws.setStatus("Saved")
+					ws.snapshotData(d, data, ver, history.Saved) // it had no ID when Save was pressed
 				}
 			case res.Missing:
 				d.missing = true

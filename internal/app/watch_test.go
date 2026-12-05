@@ -172,6 +172,42 @@ func TestReloadFromDiskCommandIsOneUndoStep(t *testing.T) {
 	}
 }
 
+// TestReloadKeepsOldTextInHistory: both the silent reload of a clean buffer
+// and Reload from Disk on a dirty one store the replaced text first (P3-4).
+func TestReloadKeepsOldTextInHistory(t *testing.T) {
+	e := newEnv(t)
+	path := e.writeFile("a.txt", "base\n")
+	ws := e.start(path)
+	d := ws.ActiveDoc()
+
+	write(t, path, "theirs 1, longer\n")
+	check(ws) // clean: reloads silently
+	if got := string(d.Buf.Bytes()); got != "theirs 1, longer\n" {
+		t.Fatalf("text = %q", got)
+	}
+	// "base" is already stored as the opened version; identical text is not
+	// stored twice, so the reload adds nothing new here.
+	if got := snaps(t, ws, d); len(got) != 1 || got[0] != "opened:base\n" {
+		t.Fatalf("history = %q, want just opened:base", got)
+	}
+
+	e.clock.Advance(time.Millisecond) // snapshot names sort by the (fake) time
+	write(t, path, "theirs 1b, longer still\n")
+	check(ws) // clean again: this reload replaces text history has not seen
+	if got := snaps(t, ws, d); got[0] != "before-reload:theirs 1, longer\n" {
+		t.Fatalf("history = %q, want before-reload of the first reload's text", got)
+	}
+
+	e.clock.Advance(time.Millisecond)
+	d.Buf.Insert(buffer.Pos{}, "mine ")
+	write(t, path, "theirs 2, even longer\n")
+	check(ws)
+	ws.ReloadFromDisk(d)
+	if got := snaps(t, ws, d); got[0] != "before-reload:mine theirs 1b, longer still\n" {
+		t.Fatalf("history = %q, want our unsaved text first", got)
+	}
+}
+
 func TestKeepMineWritesConflictCopy(t *testing.T) {
 	e := newEnv(t)
 	path := e.writeFile("a.txt", "base\n")
