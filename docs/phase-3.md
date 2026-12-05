@@ -1,6 +1,6 @@
 # Phase 3 spec: real files, comfortably
 
-Status: **draft; owner answered the open questions 2026-12-05 (all as proposed); awaiting final approval**. Roadmap reference: `docs/roadmap.md` (Phase 3). `docs/decisions.md` is authoritative; where this spec and a decision disagree, the decision wins.
+Status: **approved 2026-12-05** (D-68). Roadmap reference: `docs/roadmap.md` (Phase 3). `docs/decisions.md` is authoritative; where this spec and a decision disagree, the decision wins.
 
 ## Goal
 

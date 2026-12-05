@@ -4,7 +4,7 @@ Last updated: 2026-12-05. Read this first when resuming; then `docs/decisions.md
 
 ## Where we are
 
-**Phases 0, 1 and 2 are done and merged to `main`** (Phase 1: 2026-11-25, #21; Phase 2: 2026-12-05, #39). **Phase 3 spec drafted** in `docs/phase-3.md`, awaiting owner approval; branch `phase-3` is cut from `main`. The Phase 2 record below is kept for reference.
+**Phases 0, 1 and 2 are done and merged to `main`** (Phase 1: 2026-11-25, #21; Phase 2: 2026-12-05, #39). **Phase 3 spec approved** (`docs/phase-3.md`, D-68); branch `phase-3` is cut from `main`. The Phase 2 record below is kept for reference.
 
 Workflow: each work item is a small PR into `phase-2`, merged once CI is green on Windows, macOS and Ubuntu. Coding agents commit locally in their worktrees; the main session reviews, pushes and opens the PRs (pushing is blocked inside agent worktrees). `phase-2` merges to `main` after owner review and dogfooding.
 
@@ -48,9 +48,8 @@ Implementation choices awaiting owner confirmation are in `docs/assumptions-and-
 
 ## Next steps
 
-1. Owner: approve the Phase 3 spec (the four questions are answered, all as proposed); it then gets a D-xx entry.
-2. Owner: confirm or change the Phase 2 choices still marked "not yet confirmed" in `docs/assumptions-and-open-questions.md`.
-3. Agent: after approval, start Phase 3 work items 1, 2, 5 and 6 in parallel (PRs into `phase-3`).
+1. Owner: confirm or change the Phase 2 choices still marked "not yet confirmed" in `docs/assumptions-and-open-questions.md`.
+2. Agent: Phase 3 work items 1, 2, 5 and 6 in parallel (PRs into `phase-3`); then 3, 4 and 7; then 8 and 9; then 10.
 
 ## Open questions still pending
 
