@@ -36,7 +36,7 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 | Cut / Copy / Paste | Ctrl+X / Ctrl+C / Ctrl+V | Ctrl+C is not SIGINT in raw mode |
 | Select all | Ctrl+A | |
 | Quit | Ctrl+Q, or "Quit" in the palette | VS Code keeps Ctrl+Q. Closing the terminal is also safe: text is already saved |
-| Split panes | palette only for now (keys: P3-9): View: Split Right, View: Split Down, View: Close Pane, View: Focus Next Pane, View: Focus Previous Pane; also in the ≡ View menu. A click focuses a pane | Candidates to test: Ctrl+\ to split right, Alt+` or Alt+O to focus the next pane |
+| Split right / focus next pane | Ctrl+] / Alt+O (D-70) | Alt+O needs Option as Meta on macOS terminals (see setup tips). Split Down, Close Pane and Focus Previous Pane are palette and ≡ View menu only. A click focuses a pane |
 | Tab position | palette and `≡` View menu (no key): View: Tabs on Top, View: Tabs on Left, View: Tabs on Right | Kept per pool; below 60 columns the top bar is used |
 | Restore previous version, revert to opened version | palette and `≡` File menu (no key) | "File: Restore Previous Version…", "File: Revert to Opened Version" |
 
@@ -64,6 +64,7 @@ These do not reach the program on macOS in either tested terminal, or merge with
 - Ctrl+H, Ctrl+I, Ctrl+M, Ctrl+[ (same as Backspace, Tab, Enter, Esc in legacy terminals)
 - Cmd+anything (terminal-dependent)
 - F1, F3, F5, F6, Ctrl+Q as the only binding (VS Code keeps them)
+- Ctrl+\ (missing in Terminal.app), Alt+\ (arrives as `«` in VS Code and as Ctrl+\ in Terminal.app), Alt+` (arrives as a plain backtick in VS Code): split-key check, 2026-12-05
 
 Home, End, PgUp, PgDn and Delete work in Ghostty; Terminal.app still to retest.
 
