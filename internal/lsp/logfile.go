@@ -20,9 +20,10 @@ type Log struct {
 	path string
 	max  int64
 
-	mu   sync.Mutex
-	f    *os.File
-	size int64
+	mu     sync.Mutex
+	f      *os.File
+	size   int64
+	closed bool // after Close, writes are dropped (a late stderr line must not reopen the file)
 }
 
 // NewLog returns a log at path (created, with its folder, on first write)
@@ -41,7 +42,7 @@ func (l *Log) Path() string { return l.path }
 func (l *Log) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.f == nil && !l.open() {
+	if l.closed || l.f == nil && !l.open() {
 		return len(p), nil
 	}
 	if l.size > 0 && l.size+int64(len(p)) > l.max {
@@ -80,10 +81,12 @@ func (l *Log) Printf(format string, args ...any) {
 	fmt.Fprintf(l, "%s pad: %s\n", time.Now().Format("2006-01-02 15:04:05"), fmt.Sprintf(format, args...))
 }
 
-// Close closes the file (a later write reopens it).
+// Close closes the file for good: later writes are dropped, so a server's
+// last stderr line cannot reopen it (Windows cannot delete an open file).
 func (l *Log) Close() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.closed = true
 	if l.f != nil {
 		l.f.Close()
 		l.f = nil
