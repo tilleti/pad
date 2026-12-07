@@ -148,6 +148,11 @@ func TestCrashRecovery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// A child killed while it was starting a helper process (a language
+		// server, Harper) can leave a forked copy that still holds the lock
+		// file for a moment, until that copy runs exec (close-on-exec). A
+		// person relaunching is far slower than that; the test waits for it.
+		waitForLock(t, dirs)
 		ws, err := app.Start(app.StartOptions{Dirs: dirs})
 		if err != nil {
 			t.Fatalf("%s: restart: %v", ctx, err)
@@ -201,4 +206,28 @@ func sessionHasTab(root string) bool {
 		}
 	}
 	return false
+}
+
+// waitForLock waits up to 2 s until the pool's instance lock can be taken
+// (and releases it again).
+func waitForLock(t *testing.T, dirs state.Dirs) {
+	t.Helper()
+	stateDir, err := state.EnsurePoolState(dirs.State, dirs.Pool)
+	if err != nil {
+		return // app.Start below reports it
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		l, first, err := state.AcquireFirst(stateDir)
+		if err == nil {
+			l.Release()
+			if first {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			return // app.Start below reports it
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
