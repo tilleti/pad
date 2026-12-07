@@ -1,8 +1,10 @@
 # PAD — Put Anything Down
 
+[![ci](https://github.com/tilleti/pad/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tilleti/pad/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A terminal-native editor where **scratch is first-class**. Open it, type, close it. Nothing needs a name, nothing needs saving, nothing is lost. When a scratch earns it, save it as a real file.
 
-> Status: design phase, no code yet. This doc set (2026-11-15) supersedes the original brainstorm docs. Everything marked **Decided** was explicitly agreed in the design discussion; everything carried over from the original docs is listed as an **assumption** until confirmed.
+> **Status:** early but usable, used daily by its author. Phases 1 to 3 are done: a notepad that never loses anything, finding anything, and safe editing of real files with highlighting, split panes and local history. Next is LSP (Phase 4). There are no releases yet; build from source. Keys and file formats may still change.
 
 ## The idea in five lines
 
@@ -16,14 +18,17 @@ A terminal-native editor where **scratch is first-class**. Open it, type, close 
 
 Windows, macOS and Linux, in a terminal (TUI). Go + tcell. Single static binary, no CGO.
 
-## Try it (Phase 3, in development)
+## Install
 
-Requires Go 1.27. From the repository root:
+Requires Go 1.27 or later. No CGO, so it builds the same way on Windows, macOS and Linux.
 
 ```sh
-go run ./cmd/pad            # opens a new scratch
-go run ./cmd/pad notes.txt  # also opens a file
+go install github.com/tilleti/pad/cmd/pad@latest
+pad              # opens a new scratch
+pad notes.txt    # also opens a file
 ```
+
+Or from a clone of this repository: `go run ./cmd/pad`.
 
 | Do | Keys |
 |---|---|
@@ -77,6 +82,19 @@ alias padw='pad --pool ~/work-pool'
 
 When the pool is not the platform default, the window title shows the pool folder name (`PAD — <tab> · work-pool`) and the focused pane's status line shows `[work-pool]`. With the default pool, neither appears. Each pool keeps its own tabs, settings and local history (D-36).
 
+## Roadmap
+
+| Phase | What | State |
+|---|---|---|
+| 0 | Spikes: keys, atomic saves, clipboard | Done |
+| 1 | A notepad that never loses anything | Done |
+| 2 | Find anything: go anywhere, find and replace, search across files | Done |
+| 3 | Real files, comfortably: autosave, change detection, local history, highlighting, split panes, vertical tabs | Done |
+| 4 | LSP | Next |
+| 5 | Polish: retention and trash, themes, packaging (winget, Homebrew, Scoop) | Planned |
+
+Details and acceptance criteria are in [docs/roadmap.md](docs/roadmap.md); current state and next steps in [docs/STATUS.md](docs/STATUS.md).
+
 ## Not in scope
 
 No extensions or marketplace, no git integration, no AI coding agents, no built-in terminal (maybe later as a nice-to-have), no daily-note workflow (Obsidian covers that).
@@ -85,6 +103,7 @@ No extensions or marketplace, no git integration, no AI coding agents, no built-
 
 | File | What it covers |
 |---|---|
+| [docs/STATUS.md](docs/STATUS.md) | Where the project stands and what is next |
 | [AGENTS.md](AGENTS.md) | Rules for AI coding agents working on this repo |
 | [docs/vision.md](docs/vision.md) | Problem, principles, who it is for |
 | [docs/decisions.md](docs/decisions.md) | Decision log (the source of truth) |
@@ -96,3 +115,9 @@ No extensions or marketplace, no git integration, no AI coding agents, no built-
 | [docs/competitors.md](docs/competitors.md) | Landscape research (as of November 2026) |
 | [docs/naming.md](docs/naming.md) | Name decision and collision research |
 | [docs/archive/](docs/archive/) | Original brainstorm material, kept for provenance only |
+
+Everything marked **Decided** in the docs was explicitly agreed; ideas carried over from the original brainstorm stay **assumptions** until confirmed.
+
+## License
+
+[MIT](LICENSE).
