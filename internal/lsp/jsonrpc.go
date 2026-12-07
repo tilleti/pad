@@ -302,11 +302,14 @@ func (c *Conn) Call(ctx context.Context, method string, params, result any) erro
 		return nil
 	case <-ctx.Done():
 		forget()
-		cctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		c.NotifyContext(cctx, "$/cancelRequest", struct {
-			ID int64 `json:"id"`
-		}{id})
+		// Tell the server, without making the caller wait for a stuck pipe.
+		go func() {
+			cctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			c.NotifyContext(cctx, "$/cancelRequest", struct {
+				ID int64 `json:"id"`
+			}{id})
+		}()
 		return ctx.Err()
 	}
 }
