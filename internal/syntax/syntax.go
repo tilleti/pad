@@ -212,3 +212,23 @@ func (r *Result) FirstChanged(n int, line func(int) string) int {
 	}
 	return n
 }
+
+// LexerByName chooses a lexer by language name or alias as written after a
+// markdown code fence ("go", "python", "ts"; any case); nil when Chroma does
+// not know it. Unlike LexerFor it does not cache: the caller asks once per
+// code block.
+func LexerByName(name string) *Lexer {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil
+	}
+	cl := lexers.Get(strings.ToLower(name))
+	if cl == nil {
+		return nil
+	}
+	n := cl.Config().Name
+	if n == "plaintext" || n == "fallback" {
+		return nil
+	}
+	return &Lexer{name: n, lex: cl}
+}
