@@ -177,6 +177,12 @@ func wrapRanges(text string, width int, soft bool) [][2]int {
 	for it.Next() {
 		cl := it.Value()
 		cw := displaywidth.String(cl)
+		if soft && cl == " " && w > 0 && w+cw > width {
+			// A space just past the edge is where the line ends.
+			out = append(out, [2]int{start, it.Start()})
+			start, w, lastSpace = it.Start()+1, 0, -1
+			continue
+		}
 		if w+cw > width && w > 0 {
 			if soft && lastSpace > start {
 				out = append(out, [2]int{start, lastSpace})
