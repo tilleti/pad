@@ -414,6 +414,15 @@ Where P4-15 and the owner's answers (automatic popup, Tab and Enter both accept)
 - **Not built here.** Documentation shown beside the popup; commit characters; resolving items (`completionItem/resolve`); `completion.triggerKind` details beyond what the client library sends.
 
 
+## Real-server tests and LSP crash test: choices in Phase 4 work item 8 (not yet confirmed)
+
+- **Real servers run only on request.** `internal/app/lsp_real_test.go` runs when `PAD_REAL_LSP=1` and the server is on `PATH`; otherwise each test skips with the reason. CI runs them in a step named "real language servers" after the normal tests, on all three OSes, with `gopls@v0.24.0` and `basedpyright==1.39.10` (pinned; bump on purpose). basedpyright's pip package brings its own Node (`nodejs-wheel-binaries`), so no Node setup is needed.
+- **Real tests use an empty settings file**, so they check what a user with no settings gets (built-in table, real `PATH`). Requests are retried for up to 120 s because a cold gopls can need a minute; the fake clock moves 60 ms per round so the 50 ms flush fires.
+- **Python server order in the tests** follows the table: basedpyright, then pyright, then pylsp, whichever is on `PATH`.
+- **Crash tests (`cmd/pad/crash_lsp_test.go`) are skipped under `-short`.** The test binary acts as the fake server (`PAD_FAKE_LSP=1` from a `settings.toml`); `TestMain` calls `lsptest.MaybeRunServer()`. New `lsptest.Config.PidFile` writes the server's pid so tests can check it by pid.
+- **Killing PAD on Unix ends the server, not necessarily its helpers.** After SIGKILL nothing of PAD runs; the server (own process group) reads end-of-file on stdin and exits. A helper the server started that ignores end-of-file (the fake's sleeping child) survives; real helpers (`go list`, node workers) end by themselves. The test therefore checks the server on Unix and the whole tree only on Windows, where the job object kills it with PAD (written but not run on Windows locally; CI will show).
+- **A hung server** costs at most the 500 ms quit budget (measured 505 ms); the test allows 2 s for slow CI.
+
 ## Spell checking: behavior chosen in Phase 4 work item 7 (not yet confirmed)
 
 Word list
