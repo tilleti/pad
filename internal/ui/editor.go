@@ -10,6 +10,7 @@ import (
 	"github.com/clipperhouse/displaywidth"
 	"github.com/clipperhouse/uax29/v2/graphemes"
 
+	"github.com/tilleti/pad/internal/app"
 	"github.com/tilleti/pad/internal/buffer"
 	"github.com/tilleti/pad/internal/term/api"
 )
@@ -56,7 +57,14 @@ type Editor struct {
 	syn     *synState   // syntax highlighting, nil until the App sets it up (syntax.go)
 	synOff  bool        // the user turned highlighting off for this tab
 	curSyn  lineSyn     // the line being drawn, see synStyle
-	rect    rect        // screen cells this editor (text and status line) occupied at the last Draw
+
+	// Problems (P4-12): the App sets probs and diagMsg before each draw.
+	probs    *app.ProblemList // underlined ranges; nil or empty draws none
+	diagMsg  string           // message of the problem under the cursor, "" for none
+	curUnder lineUnder        // the line being drawn
+	uProbs   []app.Problem    // scratch space for underFor
+	uSegs    []uSeg
+	rect     rect // screen cells this editor (text and status line) occupied at the last Draw
 
 	// cur is this editor's own cursor while another pane's editor on the same
 	// buffer holds the focus (see App.syncPanes); curValid says it was set.
@@ -250,6 +258,7 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 			sel.newline = line < to.Line
 		}
 		e.curSyn = e.syn.forLine(line)
+		e.curUnder = e.underFor(line, len(e.Buf.Line(line)))
 		e.drawLine(s, y0+row, w, e.Buf.Line(line), sel, e.hl.forLine(line))
 	}
 
@@ -283,8 +292,8 @@ func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange, h
 		if style == api.StyleDefault && sel.on && it.Start() >= sel.start && it.Start() < sel.end {
 			style = api.StyleReverse
 		}
-		if style == api.StyleDefault { // matches and the selection win over syntax colours
-			style = e.curSyn.at(it.Start())
+		if style == api.StyleDefault { // matches and the selection win over syntax colours and underlines
+			style = e.curSyn.at(it.Start()).WithUnder(e.curUnder.at(it.Start(), it.End()))
 		}
 		switch {
 		case cl == "\t":
@@ -302,6 +311,11 @@ func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange, h
 	if sel.on && sel.newline {
 		if xx := x - e.scrollX; xx >= 0 && xx < w {
 			s.SetCell(xx, row, " ", api.StyleReverse)
+		}
+	} else if u := e.curUnder.atEnd(len(text)); u != api.UnderNone {
+		// A problem that sits at the end of the line: one underlined blank.
+		if xx := x - e.scrollX; xx >= 0 && xx < w {
+			s.SetCell(xx, row, " ", api.StyleDefault.WithUnder(u))
 		}
 	}
 }
@@ -327,7 +341,12 @@ func (e *Editor) drawStatus(s api.Screen, w, y int) {
 		left += "  " + e.Notice
 	}
 	used := putString(s, 0, y, left, w, st)
-	if hw := displaywidth.String(statusHint); used+2+hw+1 <= w {
+	if e.diagMsg != "" {
+		// The message of the problem under the cursor takes the hint's place.
+		if room := w - used - 3; room >= 8 {
+			putString(s, used+2, y, fit(e.diagMsg, room, false), w, st)
+		}
+	} else if hw := displaywidth.String(statusHint); used+2+hw+1 <= w {
 		putString(s, w-hw-1, y, statusHint, w, st)
 	}
 }

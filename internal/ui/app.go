@@ -33,13 +33,14 @@ type App struct {
 	scrH   int
 	pick   *picker // non-nil while the Ctrl+O folder picker is open
 	clip   Clipboard
-	cwd    string       // folder Save As and Open start from
-	recent []string     // command IDs last run from the palette, newest first
-	any    *anywhere    // go-anywhere results (anywhere.go)
-	fsrch  *fileSearch  // the search-in-files overlay while open (filesearch.go)
-	rv     *restoreView // the Restore Previous Version overlay while open (restore.go)
-	sv     *serversView // the LSP: Show Servers overlay while open (servers.go)
-	fsLast *fileSearch  // the last search, for Search: Show Last Results
+	cwd    string        // folder Save As and Open start from
+	recent []string      // command IDs last run from the palette, newest first
+	any    *anywhere     // go-anywhere results (anywhere.go)
+	fsrch  *fileSearch   // the search-in-files overlay while open (filesearch.go)
+	rv     *restoreView  // the Restore Previous Version overlay while open (restore.go)
+	sv     *serversView  // the LSP: Show Servers overlay while open (servers.go)
+	pv     *problemsView // the Problems: Show overlay while open (problems.go)
+	fsLast *fileSearch   // the last search, for Search: Show Last Results
 
 	poolName string // non-default pool's folder name, "" for the default (poolmark.go)
 	title    string // the window title last sent to the screen (poolmark.go)
@@ -93,6 +94,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			}
 		} else if a.sv != nil {
 			act = a.serversKey(ev)
+		} else if a.pv != nil {
+			act = a.problemsKey(ev)
 		} else if a.rv != nil {
 			act = a.restoreKey(ev)
 		} else if a.fsrch != nil {
@@ -114,7 +117,7 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.pick.handlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
-		} else if a.sv != nil {
+		} else if a.sv != nil || a.pv != nil {
 			// The list takes no text.
 		} else if a.rv != nil {
 			a.restorePaste(ev.Text)
@@ -198,6 +201,7 @@ func (a *App) Draw(s api.Screen) {
 	a.fsDraw(ts, fr.w, fr.h)
 	a.rvDraw(ts, fr.w, fr.h)
 	a.svDraw(ts, fr.w, fr.h)
+	a.pvDraw(ts, fr.w, fr.h)
 	if a.menu != nil {
 		a.drawMenu(s)
 	} else if a.pal != nil {
@@ -241,6 +245,9 @@ func (a *App) notice(d *app.Doc, focused bool) string {
 	}
 	if d.Kind == app.File && !a.WS.AutosaveFiles() {
 		parts = append(parts, "[autosave off]") // Ctrl+S saves (P3-2)
+	}
+	if f := problemFlag(a.WS.Problems(d)); f != "" {
+		parts = append(parts, f) // ✖2 ⚠5 (P4-12)
 	}
 	if focused && a.poolName != "" {
 		parts = append(parts, "["+a.poolName+"]") // pool indicator (P3-12)

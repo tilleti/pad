@@ -447,6 +447,12 @@ func (a *App) preparePane(p *pane, e *Editor) {
 	}
 	e.NoDirty = d.Kind == app.Scratch
 	e.Notice = a.notice(d, focused)
+	e.probs, e.diagMsg = a.WS.Problems(d), ""
+	if focused && a.WS.Status == "" { // a transient message takes the place of the problem's
+		if p, ok := e.probs.At(e.Buf.Cursor().Pos); ok {
+			e.diagMsg = firstLine(p.Message)
+		}
+	}
 	e.statusSt = api.StyleDim
 	if focused && !a.panes.single() {
 		e.statusSt = api.StyleTab // the focused pane's status line stands out
