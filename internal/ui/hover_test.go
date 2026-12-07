@@ -373,8 +373,8 @@ func TestCodeCommandsInPaletteAndMenu(t *testing.T) {
 			}
 		}
 	}
-	if len(found) != 4 {
-		t.Errorf("menu has %v, want the four code commands under Language", found)
+	if len(found) != 5 { // hover, definition, back, forward, complete (work item 6)
+		t.Errorf("menu has %v, want the five code commands under Language", found)
 	}
 	for id, ok := range found {
 		if !ok {
