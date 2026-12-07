@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tilleti/pad/internal/buffer"
+	"github.com/tilleti/pad/internal/config"
 	"github.com/tilleti/pad/internal/history"
 	"github.com/tilleti/pad/internal/pool"
 	"github.com/tilleti/pad/internal/state"
@@ -34,9 +35,12 @@ const (
 
 // StartOptions configures Start.
 type StartOptions struct {
-	Dirs  state.Dirs // pool and machine-local state folders
-	Files []string   // files named on the command line
-	Clock Clock      // nil means the wall clock
+	Dirs state.Dirs // pool and machine-local state folders
+	// Settings is the loaded settings.toml (P4-1); nil means none, as in most
+	// tests. Dirs.Name picks the pool's overrides from it.
+	Settings *config.Loader
+	Files    []string // files named on the command line
+	Clock    Clock    // nil means the wall clock
 }
 
 // task is a unit of background work. It runs on a worker goroutine and must
@@ -64,12 +68,13 @@ type Workspace struct {
 	inflight int
 	sess     sessionState
 
-	layout         *PaneLayout  // pane layout to save in the session (set by the UI)
-	restoredLayout *PaneLayout  // pane layout read from the last session
-	prefs          prefsData    // local preferences, see prefs.go
-	listing        listingState // Ctrl+P lists, see listing.go
-	searches       searchLife   // running file searches, see search.go
-	watch          watchState   // fsnotify + external-change checks, see watch.go
+	layout         *PaneLayout   // pane layout to save in the session (set by the UI)
+	restoredLayout *PaneLayout   // pane layout read from the last session
+	prefs          prefsData     // local preferences, see prefs.go
+	listing        listingState  // Ctrl+P lists, see listing.go
+	searches       searchLife    // running file searches, see search.go
+	set            settingsState // settings.toml, see settings.go
+	watch          watchState    // fsnotify + external-change checks, see watch.go
 
 	hist    *history.Store // local history, see history.go
 	histMu  sync.Mutex     // serializes this process's history writers
@@ -124,6 +129,7 @@ func Start(opt StartOptions) (*Workspace, error) {
 	if opened != nil {
 		ws.active = ws.indexOf(opened)
 	}
+	ws.initSettings(opt.Settings, opt.Dirs.Name)
 	// Several tabs may have loaded; the notice is for the active one only, and
 	// does not replace a more urgent message already showing.
 	if ws.Status == "" {
@@ -998,6 +1004,7 @@ func (ws *Workspace) fileSaveTask(d *Doc, restore, explicit bool) task {
 				if explicit {
 					ws.setStatus("Saved %s", filepath.Base(path))
 				}
+				ws.settingsSaved(path) // may replace the status with an error
 			}
 		}
 	}

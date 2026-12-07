@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 
 	"github.com/tilleti/pad/internal/app"
 	"github.com/tilleti/pad/internal/clipboard"
+	"github.com/tilleti/pad/internal/config"
 	"github.com/tilleti/pad/internal/state"
 	"github.com/tilleti/pad/internal/term"
 	"github.com/tilleti/pad/internal/term/api"
@@ -28,7 +30,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("pad", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	poolFlag := fs.String("pool", "", "pool folder (default: PAD_POOL, then the platform default)")
+	poolFlag := fs.String("pool", "", "pool folder, or the name of a [pool.<name>] in settings.toml (default: PAD_POOL, then the platform default)")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -52,11 +54,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 // edit opens the pool (first instance restores the last session), runs the
 // editor until the user quits, and saves everything on the way out.
 func edit(poolFlag string, files []string) (err error) {
-	dirs, err := state.ResolveDefault(poolFlag)
+	// The settings file is read first because it defines named pools, which
+	// decide which pool opens. A missing or broken file never stops startup:
+	// the loader then holds the defaults and the workspace shows the problem.
+	home, _ := os.UserHomeDir()
+	cfgPath, _ := config.Path(os.Getenv, runtime.GOOS, home) // "" if unknown
+	settings := config.NewLoader(cfgPath, home)
+	settings.Reload(true)
+	dirs, err := state.ResolveDefaultNamed(poolFlag, settings.Config().PoolPaths())
 	if err != nil {
 		return err
 	}
-	ws, err := app.Start(app.StartOptions{Dirs: dirs, Files: files})
+	ws, err := app.Start(app.StartOptions{Dirs: dirs, Files: files, Settings: settings})
 	if err != nil {
 		return err
 	}

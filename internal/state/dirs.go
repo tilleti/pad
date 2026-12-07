@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
+	"strings"
 )
 
 // Dirs holds the resolved, absolute folders for one running instance.
@@ -17,6 +19,10 @@ type Dirs struct {
 	// Custom is true when the pool was chosen with --pool or PAD_POOL rather
 	// than taken from the platform default (P3-12).
 	Custom bool
+	// Name is the named pool (settings.toml [pool.<name>], P4-2) this pool is,
+	// chosen by name or because its path equals the named pool's path; "" when
+	// it has none.
+	Name string
 }
 
 // PoolLabel is the pool's folder name when the pool is not the default, and
@@ -24,6 +30,9 @@ type Dirs struct {
 func (d Dirs) PoolLabel() string {
 	if !d.Custom {
 		return ""
+	}
+	if d.Name != "" {
+		return d.Name
 	}
 	return filepath.Base(d.Pool)
 }
@@ -33,7 +42,17 @@ func (d Dirs) PoolLabel() string {
 // and home is the user's home directory. Injecting all three keeps it pure.
 // Paths are joined with the host's separator via filepath.Join.
 func Resolve(env func(string) string, goos, home, poolFlag string) (Dirs, error) {
-	var pool, st string
+	return ResolveNamed(env, goos, home, poolFlag, nil)
+}
+
+// ResolveNamed is Resolve with the named pools from settings.toml (name to
+// folder, "~" already expanded; P4-2). A --pool or PAD_POOL value with no path
+// separator and no "~" that names one of them selects its folder; any other
+// value is a path as before, including a bare name no pool has. A pool whose
+// folder equals a named pool's folder gets that name too, however it was
+// chosen.
+func ResolveNamed(env func(string) string, goos, home, poolFlag string, named map[string]string) (Dirs, error) {
+	var pool, st, name string
 
 	// LOCALAPPDATA is only required when a Windows default is actually used.
 	needLocal := func() (string, error) {
@@ -50,11 +69,16 @@ func Resolve(env func(string) string, goos, home, poolFlag string) (Dirs, error)
 	}
 
 	custom := true
+	choice := poolFlag
+	if choice == "" {
+		choice = env("PAD_POOL")
+	}
 	switch {
-	case poolFlag != "":
-		pool = poolFlag
-	case env("PAD_POOL") != "":
-		pool = env("PAD_POOL")
+	case choice != "":
+		pool = choice
+		if p, ok := named[choice]; ok && !strings.ContainsAny(choice, `/\~`) {
+			pool, name = p, choice
+		}
 	default:
 		custom = false
 		switch goos {
@@ -116,13 +140,37 @@ func Resolve(env func(string) string, goos, home, poolFlag string) (Dirs, error)
 	if err != nil {
 		return Dirs{}, fmt.Errorf("state: %w", err)
 	}
-	return Dirs{Pool: poolAbs, State: stAbs, Custom: custom}, nil
+	if name == "" {
+		name = nameOfPath(poolAbs, named)
+	}
+	return Dirs{Pool: poolAbs, State: stAbs, Custom: custom, Name: name}, nil
+}
+
+// nameOfPath finds the named pool whose folder is poolAbs (both canonical).
+// When several match, the first name in sorted order wins, so it is stable.
+func nameOfPath(poolAbs string, named map[string]string) string {
+	names := make([]string, 0, len(named))
+	for n := range named {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if c, err := canonical(named[n]); err == nil && c == poolAbs {
+			return n
+		}
+	}
+	return ""
 }
 
 // ResolveDefault is Resolve wired to the real process environment.
 func ResolveDefault(poolFlag string) (Dirs, error) {
+	return ResolveDefaultNamed(poolFlag, nil)
+}
+
+// ResolveDefaultNamed is ResolveNamed wired to the real process environment.
+func ResolveDefaultNamed(poolFlag string, named map[string]string) (Dirs, error) {
 	home, _ := os.UserHomeDir() // empty on failure; Resolve reports it only if needed
-	return Resolve(os.Getenv, runtime.GOOS, home, poolFlag)
+	return ResolveNamed(os.Getenv, runtime.GOOS, home, poolFlag, named)
 }
 
 // canonical makes p absolute and clean and resolves symlinks in the longest
