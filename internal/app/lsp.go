@@ -56,6 +56,7 @@ const (
 type lspState struct {
 	on      bool // StartLSP was called
 	closing bool // Shutdown began: no new work
+	down    bool // the servers were shut down
 	table   *lsp.Table
 	dir     string // <state>/lsp
 	mirrors lsp.Mirrors
@@ -532,10 +533,10 @@ func (ws *Workspace) lspClosing() { ws.lsp.closing = true }
 // killed when the time is up. Call it after the final save.
 func (ws *Workspace) lspShutdown() {
 	st := &ws.lsp
-	if !st.on {
+	if !st.on || st.down {
 		return
 	}
-	st.closing = true
+	st.closing, st.down = true, true
 	var wg sync.WaitGroup
 	for _, ls := range st.servers {
 		for _, inst := range []*lspInst{ls.inst, ls.pending} {
