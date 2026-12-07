@@ -50,7 +50,8 @@ type cmpState struct {
 	wordCol    int    // where the word starts
 	lead       string // the line's text before wordCol when asked
 	nlines     int    // line count when asked
-	manual     bool   // opened by Code: Complete: stays open on an empty word
+	manual     bool   // opened by Code: Complete
+	keepEmpty  bool   // stays open when the word is empty: opened by hand or right after a trigger character
 
 	rows     []cRow
 	sel, top int
@@ -222,9 +223,10 @@ func (a *App) cmpResult(req *cmpState, c *app.LSPCompletion, err error) {
 		return
 	}
 	req.items, req.incomplete, req.ver = c.Items, c.Incomplete, c.Version
+	req.keepEmpty = req.manual || req.reqCol == req.wordCol
 	req.page = maxCompletionRows
 	if !req.manual && a.cmp != nil && a.cmp.manual {
-		req.manual = true // a refresh of a popup asked for by hand
+		req.manual, req.keepEmpty = true, true // a refresh of a popup asked for by hand
 	}
 	a.cmp = req
 	a.cmpFilter(req, line, cur)
@@ -279,7 +281,7 @@ func (a *App) cmpSync() {
 	}
 	line := b.Line(c.line)
 	if cur.Pos.Col < c.wordCol || !strings.HasPrefix(line, c.lead) || wordStart(line, cur.Pos.Col) != c.wordCol ||
-		(cur.Pos.Col == c.wordCol && !c.manual) {
+		(cur.Pos.Col == c.wordCol && !c.keepEmpty) {
 		a.cmpClose()
 		return
 	}
