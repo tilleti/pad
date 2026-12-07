@@ -89,23 +89,30 @@ func TestSideTabsDrawing(t *testing.T) {
 	if got := e.cells(0, 0, 25); !strings.HasPrefix(got, " ≡") {
 		t.Errorf("first row = %q, want the ≡ button", got)
 	}
-	if got := e.cells(1, 0, 25); !strings.HasPrefix(got, " alpha.txt") || !strings.Contains(got, "•") {
-		t.Errorf("row 1 = %q", got)
+	if e.sc.StyleAt(1, 0) != api.StyleTab {
+		t.Errorf("≡ style = %v, want the grey block", e.sc.StyleAt(1, 0))
 	}
-	if !strings.Contains(rows[1], "•") {
-		t.Errorf("no unsaved dot: %q", rows[1])
+	if got := e.cells(1, 0, 25); got != strings.Repeat("─", 24)+"│" {
+		t.Errorf("row 1 = %q, want the divider", got)
 	}
-	if got := e.cells(2, 0, 25); !strings.HasPrefix(got, " ▪ a very long") || !strings.Contains(got, "…") {
+	if got := e.cells(2, 0, 25); !strings.HasPrefix(got, "▌ alpha.txt") || !strings.Contains(got, "•") {
+		t.Errorf("row 2 = %q", got)
+	}
+	if !strings.Contains(rows[2], "•") {
+		t.Errorf("no unsaved dot: %q", rows[2])
+	}
+	if got := e.cells(3, 0, 25); !strings.HasPrefix(got, "  ▪ a very long") || !strings.Contains(got, "…") {
 		t.Errorf("pinned truncated row = %q", got)
 	}
-	if got := []rune(e.cells(2, 0, 25)); got[24] != '│' {
+	if got := []rune(e.cells(3, 0, 25)); got[24] != '│' {
 		t.Errorf("rule column = %q", string(got[24]))
 	}
-	// Styles: active bold, others grey; the open rule beside the active row.
-	if e.sc.StyleAt(2, 1) != api.StyleTabActive || e.sc.StyleAt(2, 2) != api.StyleTab {
-		t.Errorf("styles: active %v other %v", e.sc.StyleAt(2, 1), e.sc.StyleAt(2, 2))
+	// Styles: active bold with a coloured ▌, others plain (no grey slab);
+	// the open rule beside the active row.
+	if e.sc.StyleAt(0, 2) != api.StyleTabMark || e.sc.StyleAt(2, 2) != api.StyleTabActive || e.sc.StyleAt(2, 3) != api.StyleDefault {
+		t.Errorf("styles: mark %v active %v other %v", e.sc.StyleAt(0, 2), e.sc.StyleAt(2, 2), e.sc.StyleAt(2, 3))
 	}
-	if r := []rune(e.cells(1, 0, 25)); r[24] != ' ' {
+	if r := []rune(e.cells(2, 0, 25)); r[24] != ' ' {
 		t.Errorf("rule beside the active tab = %q, want open", string(r[24]))
 	}
 	// The editor draws right of the rule; no top rows are used.
@@ -116,7 +123,7 @@ func TestSideTabsDrawing(t *testing.T) {
 		t.Fatalf("hits = %v", e.a.tabHits)
 	}
 	for k, h := range e.a.tabHits {
-		if h.x0 != 0 || h.x1 != 24 || h.y != k+1 || h.i != k {
+		if h.x0 != 0 || h.x1 != 24 || h.y != k+2 || h.i != k {
 			t.Errorf("hit %d = %+v", k, h)
 		}
 	}
@@ -130,10 +137,10 @@ func TestSideTabsRightDrawing(t *testing.T) {
 	e.typ("alpha")
 	e.send(ctrlKey("n"))
 	e.typ("beta")
-	if got := e.cells(1, 75, 100); !strings.HasPrefix(got, "│ alpha") {
-		t.Errorf("row 1 = %q", got)
+	if got := e.cells(2, 75, 100); !strings.HasPrefix(got, "│  alpha") {
+		t.Errorf("row 2 = %q", got)
 	}
-	if got := []rune(e.cells(2, 75, 100)); got[0] != ' ' || !strings.Contains(string(got), "beta") {
+	if got := []rune(e.cells(3, 75, 100)); got[0] != ' ' || got[1] != '▌' || !strings.Contains(string(got), "beta") {
 		t.Errorf("active row = %q", string(got))
 	}
 	if h := e.a.tabHits[0]; h.x0 != 76 || h.x1 != 100 {
@@ -158,19 +165,19 @@ func TestSideTabsDimForUnfocusedPane(t *testing.T) {
 	if e.ws.Active() != 0 {
 		t.Fatalf("active = %d", e.ws.Active())
 	}
-	if e.sc.StyleAt(3, 1) != api.StyleTabActive || e.sc.StyleAt(3, 2) != api.StyleDim {
-		t.Errorf("styles: active %v, other-pane tab %v", e.sc.StyleAt(3, 1), e.sc.StyleAt(3, 2))
+	if e.sc.StyleAt(3, 2) != api.StyleTabActive || e.sc.StyleAt(3, 3) != api.StyleDim {
+		t.Errorf("styles: active %v, other-pane tab %v", e.sc.StyleAt(3, 2), e.sc.StyleAt(3, 3))
 	}
-	// A tab in no pane stays grey.
+	// A tab in no pane stays plain.
 	e.send(ctrlKey("n"))
 	e.typ("three")
-	if e.sc.StyleAt(3, 3) != api.StyleTabActive || e.sc.StyleAt(3, 1) != api.StyleTab {
-		t.Errorf("styles after new tab: %v %v", e.sc.StyleAt(3, 3), e.sc.StyleAt(3, 1))
+	if e.sc.StyleAt(3, 4) != api.StyleTabActive || e.sc.StyleAt(3, 2) != api.StyleDefault {
+		t.Errorf("styles after new tab: %v %v", e.sc.StyleAt(3, 4), e.sc.StyleAt(3, 2))
 	}
 }
 
 func TestSideTabsScrollToActiveAndWheel(t *testing.T) {
-	e := sideEnv(t, app.TabsLeft) // 20 rows: 19 tab rows
+	e := sideEnv(t, app.TabsLeft) // 20 rows: 18 tab rows
 	for i := 0; i < 30; i++ {
 		e.addTabs(fmt.Sprintf("tab%02d", i))
 	}
@@ -180,30 +187,30 @@ func TestSideTabsScrollToActiveAndWheel(t *testing.T) {
 	if got := e.cells(19, 0, 25); !strings.Contains(got, "tab29") {
 		t.Errorf("last row = %q, want the active tab at the bottom", got)
 	}
-	if got := e.cells(1, 0, 25); !strings.Contains(got, "tab11") {
+	if got := e.cells(2, 0, 25); !strings.Contains(got, "tab12") {
 		t.Errorf("first tab row = %q", got)
 	}
 	// The wheel scrolls the list, not the active tab, and sticks.
 	e.wheel(api.MouseWheelUp, 5, 5)
-	if e.ws.Active() != 29 || !strings.Contains(e.cells(1, 0, 25), "tab08") {
-		t.Errorf("after wheel up: active %d first %q", e.ws.Active(), e.cells(1, 0, 25))
+	if e.ws.Active() != 29 || !strings.Contains(e.cells(2, 0, 25), "tab09") {
+		t.Errorf("after wheel up: active %d first %q", e.ws.Active(), e.cells(2, 0, 25))
 	}
 	e.send()
-	if !strings.Contains(e.cells(1, 0, 25), "tab08") {
+	if !strings.Contains(e.cells(2, 0, 25), "tab09") {
 		t.Error("a redraw scrolled the list back")
 	}
-	if r := []rune(e.cells(1, 0, 25)); r[24] != '▲' {
+	if r := []rune(e.cells(2, 0, 25)); r[24] != '▲' {
 		t.Errorf("no ▲ marker: %q", string(r[24]))
 	}
 	for i := 0; i < 20; i++ {
 		e.wheel(api.MouseWheelUp, 5, 5)
 	}
-	if !strings.Contains(e.cells(1, 0, 25), "tab00") {
-		t.Errorf("did not stop at the top: %q", e.cells(1, 0, 25))
+	if !strings.Contains(e.cells(2, 0, 25), "tab00") {
+		t.Errorf("did not stop at the top: %q", e.cells(2, 0, 25))
 	}
 	// Wheel over the text still scrolls the text, not the list.
 	e.wheel(api.MouseWheelDown, 50, 5)
-	if !strings.Contains(e.cells(1, 0, 25), "tab00") {
+	if !strings.Contains(e.cells(2, 0, 25), "tab00") {
 		t.Error("wheel over text moved the list")
 	}
 	// Switching tab brings it into view.
@@ -236,16 +243,17 @@ func TestSideTabsClickAndMiddleClick(t *testing.T) {
 	e.typ("two")
 	e.send(ctrlKey("n"))
 	e.typ("three")
-	e.click(80, 1) // tab one
+	e.click(80, 2) // tab one
 	if e.ws.Active() != 0 {
 		t.Errorf("click: active = %d", e.ws.Active())
 	}
+	e.click(80, 1)  // the divider
 	e.click(80, 10) // empty list area
-	e.click(75, 2)  // the rule
+	e.click(75, 3)  // the rule
 	if e.ws.Active() != 0 {
-		t.Errorf("empty area or rule changed the tab: %d", e.ws.Active())
+		t.Errorf("divider, empty area or rule changed the tab: %d", e.ws.Active())
 	}
-	e.mouseEv(api.MousePress, api.MouseMiddle, 80, 2, 0) // closes two
+	e.mouseEv(api.MousePress, api.MouseMiddle, 80, 3, 0) // closes two
 	docs := e.ws.Docs()
 	if len(docs) != 2 || docs[0].Title() != "one" || docs[1].Title() != "three" {
 		t.Errorf("middle-click closed the wrong tab: %d docs", len(docs))

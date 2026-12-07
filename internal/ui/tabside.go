@@ -7,19 +7,25 @@ import (
 
 // Vertical tabs (P3-10, D-66). With tabs on the left or right, the tab list
 // is a strip of sideStripW columns: sideListW cells of list and a one-cell
-// rule against the text. Row 0 of the list holds the ≡ button; the tabs, one
-// per row, start on row 1. The drawer fills the same tabHits list as the top
-// bar, so clicks and middle-clicks need no special code.
+// rule against the text. Row 0 of the list holds the ≡ button and row 1 a ─
+// divider under it; the tabs, one per row, start on row 2. The drawer fills
+// the same tabHits list as the top bar, so clicks and middle-clicks need no
+// special code.
 //
 // Choices:
-//   - The active tab is bold on the normal background and the rule opens
-//     (a blank cell) beside it, like the top bar's open box; other tabs are
-//     grey blocks. A tab that is shown in a pane that does not have the focus
-//     is drawn dim (no grey block, no bold).
+//   - The ≡ button is the only grey block, so it reads as a button and not
+//     as a tab. Tabs are plain text indented two cells, so a list of rows
+//     reads as separate items (grey rows touching each other read as one slab).
+//   - The active tab is bold, with a coloured ▌ in its first cell, and the
+//     rule opens (a blank cell) beside it, like the top bar's open box. A tab
+//     that is shown in a pane that does not have the focus is drawn dim.
 //   - The list scrolls only to keep the active tab visible when the active
 //     tab (or the number of tabs) changes. The wheel scrolls it without
 //     changing the active tab, and the next draw leaves it where it is.
 //   - ▲ and ▼ in the rule column say there are more tabs above or below.
+
+// sideHeadRows is the rows above the first tab: the ≡ button and the divider.
+const sideHeadRows = 2
 
 // sideState is the side list's scroll position.
 type sideState struct {
@@ -43,11 +49,15 @@ func (a *App) drawSideTabs(s api.Screen, r rect) {
 	ss := &a.sideTabs
 	docs := a.WS.Docs()
 	active := a.WS.Active()
-	rows := max(r.h-1, 0)
+	rows := max(r.h-sideHeadRows, 0)
 
-	// Row 0: the ≡ button, on a grey block like the top bar's.
+	// Row 0: the ≡ button, on a grey block like the top bar's; row 1: a
+	// divider that sets it apart from the tabs.
 	for x := 0; x < sideListW; x++ {
 		s.SetCell(listX+x, r.y, " ", api.StyleTab)
+		if r.h > 1 {
+			s.SetCell(listX+x, r.y+1, "─", api.StyleDim)
+		}
 	}
 	s.SetCell(listX+1, r.y, "≡", api.StyleTab)
 	a.menuX0, a.menuBtn = listX, rect{listX, r.y, menuWidth, 1}
@@ -69,7 +79,7 @@ func (a *App) drawSideTabs(s api.Screen, r rect) {
 	}
 
 	for k := 0; k < rows; k++ {
-		y := r.y + 1 + k
+		y := r.y + sideHeadRows + k
 		i := ss.top + k
 		rule := "│"
 		if i >= len(docs) {
@@ -77,7 +87,7 @@ func (a *App) drawSideTabs(s api.Screen, r rect) {
 			continue
 		}
 		d := docs[i]
-		st := api.StyleTab
+		st := api.StyleDefault
 		switch {
 		case i == active:
 			st = api.StyleTabActive
@@ -88,7 +98,10 @@ func (a *App) drawSideTabs(s api.Screen, r rect) {
 		for x := 0; x < sideListW; x++ {
 			s.SetCell(listX+x, y, " ", st)
 		}
-		x, end := listX+1, listX+sideListW-1 // one blank cell at each side
+		if i == active {
+			s.SetCell(listX, y, "▌", api.StyleTabMark)
+		}
+		x, end := listX+2, listX+sideListW-1 // two cells of indent, one blank at the end
 		if d.Unsaved() {
 			s.SetCell(end-1, y, "•", st)
 			end -= 2
@@ -103,13 +116,15 @@ func (a *App) drawSideTabs(s api.Screen, r rect) {
 	}
 	if rows > 0 {
 		if ss.top > 0 {
-			s.SetCell(ruleX, r.y+1, "▲", api.StyleDim)
+			s.SetCell(ruleX, r.y+sideHeadRows, "▲", api.StyleDim)
 		}
 		if ss.top+rows < len(docs) {
-			s.SetCell(ruleX, r.y+rows, "▼", api.StyleDim)
+			s.SetCell(ruleX, r.y+sideHeadRows+rows-1, "▼", api.StyleDim)
 		}
 	}
-	s.SetCell(ruleX, r.y, "│", api.StyleDim)
+	for y := r.y; y < r.y+min(sideHeadRows, r.h); y++ {
+		s.SetCell(ruleX, y, "│", api.StyleDim)
+	}
 }
 
 // sideWheel scrolls the side list by n rows when the pointer is over it, and

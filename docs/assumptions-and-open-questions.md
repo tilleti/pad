@@ -196,7 +196,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 9. Summary: "Changed 7 files (31 replacements). Skipped 2 changed since the search: a.md, b.txt. Failed 0." Skips for other reasons (conflict copy, read-only, nothing to change) are counted separately ("Also skipped N (reasons)"). Below it, one line per file with its outcome. A failure after the atomic rename (only the final directory sync) is reported as failed although the new text is in place. Esc returns to the results, marked "results are from before the replace; Enter to search again", with the query field focused so Enter searches again; the summary sentence is also left in the status line.
 10. Crash test: `TestReplaceCrashRecovery` (cmd/pad) runs a child that applies a replacement to 90 folder files and 30 scratches and is killed at a random moment (about 10 s on a laptop). It is skipped under `-short`.
 
-## Vertical tabs: feasibility and proposal (2026-12-05; confirmed as D-66 with a left/right choice)
+## Vertical tabs: feasibility and proposal (2026-12-05; confirmed as D-66 with a left/right choice; look revised as D-71)
 
 Owner request after dogfooding Phase 2. D-45 left vertical tabs as a possible Phase 5 option.
 

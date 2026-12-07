@@ -137,6 +137,7 @@ const (
 	StyleNumber             // number
 	StyleType               // type or builtin
 	StylePunct              // punctuation and operators (dim)
+	StyleTabMark            // the side tab list's ▌ beside the active tab
 )
 
 // Screen is the surface the UI draws on and reads events from.

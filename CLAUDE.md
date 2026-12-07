@@ -8,11 +8,11 @@
 1. Read `README.md`, then `docs/decisions.md` (source of truth), then `docs/roadmap.md`.
 2. Anything in `docs/assumptions-and-open-questions.md` is NOT decided. If a task depends on one, ask; do not silently decide.
 3. Anything in `docs/archive/` is provenance only. Never treat it as a requirement.
-4. Work only on the current roadmap phase. Current phase: **Phase 3 (spec in `docs/phase-3.md`, approved; work on branch `phase-3`)**. Update this line when the phase changes.
+4. Work only on the current roadmap phase. Current phase: **Phase 4 (LSP; spec not written yet, first languages undecided: open question 6)**. Update this line when the phase changes.
 
 ## Project state
 
-- Phase 0 done (2026-11-22); Phase 1 merged to `main` (2026-11-25); Phase 2 merged to `main` (2026-12-05). Phase 3 on branch `phase-3`: each work item is a small PR into `phase-3`; `phase-3` merges to `main` after owner review at the end of the phase.
+- Phase 0 done (2026-11-22); Phase 1 merged to `main` (2026-11-25); Phase 2 merged to `main` (2026-12-05). Phase 3 merged to `main` (2026-12-07). Each phase works on a `phase-N` branch: each work item is a small PR into it, and it merges to `main` after owner review at the end of the phase.
 - License: MIT (see `LICENSE`).
 - Owner is comfortable with Python and basic programming, not a Go expert: explain non-obvious Go idioms briefly in PR descriptions.
 
