@@ -60,6 +60,8 @@ type Workspace struct {
 	docs   []*Doc
 	active int
 
+	jumps jumpList // Go Back / Go Forward (jumplist.go); in memory only
+
 	// Status is the message line shown to the user (autosave conflicts,
 	// restore notes, errors). The UI clears it when the user next acts.
 	Status string
