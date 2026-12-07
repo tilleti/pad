@@ -65,7 +65,10 @@ type Doc struct {
 
 	watchPath string // scratch: where its file was last found (watch.go)
 
-	lsp *lspDoc // language server state (lsp_doc.go); nil until StartLSP reaches it
+	lsp  *lspDoc // language server state (lsp_doc.go); nil until StartLSP reaches it
+	lspX *lspDoc // the second attachment: Harper, next to the language's own server (spell_harper.go)
+
+	spell *spellDoc // built-in spell check state (spell.go)
 
 	probs *docProblems // merged problems of all sources (problems.go); nil until asked for
 }

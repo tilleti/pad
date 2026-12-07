@@ -59,6 +59,14 @@ func (ws *Workspace) lspRequest(d *Doc, timeout time.Duration, pos buffer.Pos, l
 	call func(ctx context.Context, c *lsp.Client, uri string, p lsp.Position) (any, error),
 	convert func(answer any, enc lsp.Encoding, lines []string) any,
 	deliver func(result any, err error)) {
+	ws.lspRequestOn(d, d.lsp, timeout, pos, lenient, call, convert, deliver)
+}
+
+// lspRequestOn is lspRequest for one attachment of d (d.lsp or d.lspX).
+func (ws *Workspace) lspRequestOn(d *Doc, ds *lspDoc, timeout time.Duration, pos buffer.Pos, lenient bool,
+	call func(ctx context.Context, c *lsp.Client, uri string, p lsp.Position) (any, error),
+	convert func(answer any, enc lsp.Encoding, lines []string) any,
+	deliver func(result any, err error)) {
 
 	fail := func(err error) {
 		ws.lsp.bg.Add(1)
@@ -67,7 +75,6 @@ func (ws *Workspace) lspRequest(d *Doc, timeout time.Duration, pos buffer.Pos, l
 			ws.lspPostAlways(func() { deliver(nil, err) })
 		}()
 	}
-	ds := d.lsp
 	if !ws.lsp.on || ws.lsp.closing || ds == nil || !ds.opened || ds.inst == nil || ds.ls == nil || ds.ls.inst != ds.inst {
 		fail(ErrNoServer)
 		return
@@ -97,7 +104,7 @@ func (ws *Workspace) lspRequest(d *Doc, timeout time.Duration, pos buffer.Pos, l
 				deliver(nil, ErrDocClosed)
 			case err != nil:
 				deliver(nil, err)
-			case ws.indexOf(d) < 0 || d.lsp == nil || d.lsp.inst != inst || d.lsp.uri != uri:
+			case ws.indexOf(d) < 0 || ds.inst != inst || ds.uri != uri:
 				deliver(nil, ErrDocClosed)
 			case !lenient && d.Buf.Version() != ver:
 				deliver(nil, ErrStale)

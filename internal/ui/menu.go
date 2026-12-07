@@ -51,6 +51,7 @@ var menuPrefix = map[string]string{
 	"Scratch":  "Scratch",
 	"Tab":      "Tabs",
 	"Code":     "Language",
+	"Spelling": "Language",
 }
 
 // menuOrder lists command IDs in the order they lead their submenu.
@@ -65,6 +66,7 @@ var menuOrder = []string{
 	"code.complete", "code.hover", "code.definition", "code.back", "code.forward",
 	"lsp.servers", "lsp.restart", "lsp.toggle",
 	"problems.show", "problems.next", "problems.prev",
+	"spell.suggest", "spell.add", "spell.ignore",
 	"tab.new", "tab.close", "tab.next", "tab.prev",
 }
 

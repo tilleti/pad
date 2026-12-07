@@ -102,3 +102,14 @@ func (c *Checker) known(w string) bool {
 	defer c.mu.RUnlock()
 	return c.personal.has(w) || c.session.has(w)
 }
+
+// AddPersonal accepts w now, before the dictionary file has been written.
+func (c *Checker) AddPersonal(w string) {
+	c.mu.Lock()
+	if c.personal == nil {
+		c.personal = wordSet{}
+	}
+	c.personal[w] = 0
+	c.gen++
+	c.mu.Unlock()
+}

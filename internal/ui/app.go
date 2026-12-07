@@ -42,12 +42,14 @@ type App struct {
 	pv     *problemsView // the Problems: Show overlay while open (problems.go)
 	fsLast *fileSearch   // the last search, for Search: Show Last Results
 
-	hov    *hoverView // the hover box while open (hover.go)
-	dp     *defPicker // the Go to Definition list while open (definition.go)
-	hovReq int        // number of the newest hover request; older answers are dropped
-	defReq int        // the same for definition requests
-	cmp    *cmpState  // the completion popup while open (completion.go)
-	cmpq   cmpQueue   // completion requests: scheduled, in flight
+	hov    *hoverView   // the hover box while open (hover.go)
+	dp     *defPicker   // the Go to Definition list while open (definition.go)
+	spk    *spellPicker // the Spelling: Suggestions list while open (spell.go)
+	spkReq int          // number of the newest suggestions request
+	hovReq int          // number of the newest hover request; older answers are dropped
+	defReq int          // the same for definition requests
+	cmp    *cmpState    // the completion popup while open (completion.go)
+	cmpq   cmpQueue     // completion requests: scheduled, in flight
 
 	poolName string // non-default pool's folder name, "" for the default (poolmark.go)
 	title    string // the window title last sent to the screen (poolmark.go)
@@ -105,6 +107,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			}
 		} else if a.dp != nil {
 			act = a.defPickKey(ev)
+		} else if a.spk != nil {
+			act = a.spkKey(ev)
 		} else if a.sv != nil {
 			act = a.serversKey(ev)
 		} else if a.pv != nil {
@@ -133,7 +137,7 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.pick.handlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
-		} else if a.sv != nil || a.pv != nil || a.dp != nil {
+		} else if a.sv != nil || a.pv != nil || a.dp != nil || a.spk != nil {
 			// The list takes no text.
 		} else if a.rv != nil {
 			a.restorePaste(ev.Text)
@@ -151,6 +155,7 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.refreshListings()
 			a.WS.CheckExternal() // files may have changed while we were away
 			a.WS.ReloadSettings(false)
+			a.WS.SpellReloadDictionary(false)
 		}
 	case api.ResizeEvent:
 		// Draw reads the size from the screen.
@@ -220,6 +225,7 @@ func (a *App) Draw(s api.Screen) {
 	a.svDraw(ts, fr.w, fr.h)
 	a.pvDraw(ts, fr.w, fr.h)
 	a.dpDraw(ts, fr.w, fr.h)
+	a.spkDraw(ts, fr.w, fr.h)
 	a.cmpDraw(ts, fr)
 	a.hoverDraw(s)
 	if a.menu != nil {
