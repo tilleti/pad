@@ -17,6 +17,10 @@ import (
 // below, and a one-line prompt that replaces the status line when open. The
 // documents themselves, and their saving, live in app.Workspace.
 type App struct {
+	// AfterFirstDraw, if set, runs once after the first frame is on screen
+	// (the language servers start then, so startup is never delayed by them).
+	AfterFirstDraw func()
+
 	WS *app.Workspace
 
 	panes  *paneTree // the split panes; one leaf until the first split (panes.go)
@@ -34,6 +38,7 @@ type App struct {
 	any    *anywhere    // go-anywhere results (anywhere.go)
 	fsrch  *fileSearch  // the search-in-files overlay while open (filesearch.go)
 	rv     *restoreView // the Restore Previous Version overlay while open (restore.go)
+	sv     *serversView // the LSP: Show Servers overlay while open (servers.go)
 	fsLast *fileSearch  // the last search, for Search: Show Last Results
 
 	poolName string // non-default pool's folder name, "" for the default (poolmark.go)
@@ -86,6 +91,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			if p.handleKey(ev) && a.prompt == p {
 				a.prompt = nil
 			}
+		} else if a.sv != nil {
+			act = a.serversKey(ev)
 		} else if a.rv != nil {
 			act = a.restoreKey(ev)
 		} else if a.fsrch != nil {
@@ -107,6 +114,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.pick.handlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
+		} else if a.sv != nil {
+			// The list takes no text.
 		} else if a.rv != nil {
 			a.restorePaste(ev.Text)
 		} else if a.fsrch != nil {
@@ -188,6 +197,7 @@ func (a *App) Draw(s api.Screen) {
 	a.findDraw(ts, fr.w, fr.h)
 	a.fsDraw(ts, fr.w, fr.h)
 	a.rvDraw(ts, fr.w, fr.h)
+	a.svDraw(ts, fr.w, fr.h)
 	if a.menu != nil {
 		a.drawMenu(s)
 	} else if a.pal != nil {

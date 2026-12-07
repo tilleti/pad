@@ -64,6 +64,8 @@ type Doc struct {
 	changed     bool // the file changed on disk while we hold unsaved edits (watch.go)
 
 	watchPath string // scratch: where its file was last found (watch.go)
+
+	lsp *lspDoc // language server state (lsp_doc.go); nil until StartLSP reaches it
 }
 
 // Title is what the tab shows: the file's base name, or a scratch's first

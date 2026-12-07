@@ -67,6 +67,8 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 		return ActionNone
 	case a.rv != nil:
 		return a.restoreMouse(ev)
+	case a.sv != nil:
+		return a.serversMouse(ev)
 	case a.fsrch != nil:
 		return a.fsMouse(ev)
 	}

@@ -35,7 +35,7 @@ const (
 )
 
 // menuCategories is the display order of the categories.
-var menuCategories = []string{"File", "Edit", "Selection", "View", "Search", "Scratch", "Tabs"}
+var menuCategories = []string{"File", "Edit", "Selection", "View", "Search", "Language", "Scratch", "Tabs"}
 
 // menuPrefix maps a title prefix to its category. "PAD" holds Quit and Reveal
 // Pool Folder, which belong under File; the Palette and (later) find and
@@ -46,6 +46,7 @@ var menuPrefix = map[string]string{
 	"Select": "Selection",
 	"View":   "View",
 	"Search": "Search", "Find": "Search", "Go Anywhere": "Search", "Palette": "Search",
+	"LSP":     "Language",
 	"Scratch": "Scratch",
 	"Tab":     "Tabs",
 }
@@ -59,6 +60,7 @@ var menuOrder = []string{
 	"view.split-right", "view.split-down", "view.close-pane", "view.focus-next", "view.focus-prev",
 	"palette.go",
 	"scratch.set-label", "scratch.pin", "scratch.set-language", "scratch.delete",
+	"lsp.servers", "lsp.restart", "lsp.toggle",
 	"tab.new", "tab.close", "tab.next", "tab.prev",
 }
 

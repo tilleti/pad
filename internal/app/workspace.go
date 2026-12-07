@@ -75,6 +75,7 @@ type Workspace struct {
 	searches       searchLife    // running file searches, see search.go
 	set            settingsState // settings.toml, see settings.go
 	watch          watchState    // fsnotify + external-change checks, see watch.go
+	lsp            lspState      // language servers, see lsp.go
 
 	hist    *history.Store // local history, see history.go
 	histMu  sync.Mutex     // serializes this process's history writers
@@ -384,12 +385,14 @@ func (ws *Workspace) DeleteScratch(d *Doc) {
 		}
 	}
 	ws.removeTab(i)
+	ws.lspRemoveMirror(d.ID) // its language server copy goes with it
 	ws.setStatus("Moved to trash: %s", title)
 }
 
 // removeTab drops tab i without saving. Removing the last tab opens a fresh
 // scratch.
 func (ws *Workspace) removeTab(i int) {
+	ws.lspDocGone(ws.docs[i])
 	ws.docs = append(ws.docs[:i], ws.docs[i+1:]...)
 	switch {
 	case len(ws.docs) == 0:
@@ -759,6 +762,9 @@ func (ws *Workspace) NextDeadline() (t time.Time, ok bool) {
 	if dl, has := ws.sessionDeadline(now); has && (!ok || dl.Before(t)) {
 		t, ok = dl, true
 	}
+	if dl, has := ws.lspDeadline(); has && (!ok || dl.Before(t)) {
+		t, ok = dl, true
+	}
 	return t, ok
 }
 
@@ -783,6 +789,7 @@ func (ws *Workspace) Tick() {
 	if dl, ok := ws.sessionDeadline(now); ok && !dl.After(now) {
 		ws.launch(&ws.sess.inflight, ws.sessionTask())
 	}
+	ws.lspTick(now)
 }
 
 // Results delivers the outcomes of background writes: the event loop receives
@@ -854,8 +861,10 @@ func (ws *Workspace) Flush() {
 
 // Shutdown flushes and releases the instance lock.
 func (ws *Workspace) Shutdown() error {
+	ws.lspClosing()
 	ws.stopWatching()
-	ws.Flush()
+	ws.Flush()       // everything is saved first (invariant 1) ...
+	ws.lspShutdown() // ... then the language servers are asked to exit, within 500 ms in all
 	return ws.lock.Release()
 }
 
@@ -948,6 +957,7 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 				if explicit {
 					ws.setStatus("Saved")
 				}
+				ws.lspSaved(d)
 			}
 		}
 	}
@@ -1004,6 +1014,7 @@ func (ws *Workspace) fileSaveTask(d *Doc, restore, explicit bool) task {
 				if explicit {
 					ws.setStatus("Saved %s", filepath.Base(path))
 				}
+				ws.lspSaved(d)
 				ws.settingsSaved(path) // may replace the status with an error
 			}
 		}
