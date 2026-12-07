@@ -95,7 +95,27 @@ func (sc *screen) Fini() {
 	})
 }
 
+// toTcell turns a PAD style into tcell's: the base look, then the underline.
 func toTcell(st api.Style) tcell.Style {
+	ts := baseStyle(st.Base())
+	switch st.Under() {
+	// Curly underlines (and a colour for them) are sent as the "4:3" and
+	// "58" escape sequences; tcell sends a plain underline first, so a
+	// terminal that does not know the curly kind still shows a straight one.
+	// There is no reliable way to ask a terminal, so no detection is done.
+	case api.UnderError:
+		ts = ts.Underline(tcell.UnderlineStyleCurly, tcell.ColorRed)
+	case api.UnderWarning:
+		ts = ts.Underline(tcell.UnderlineStyleCurly, tcell.ColorYellow)
+	case api.UnderInfo:
+		ts = ts.Underline(tcell.UnderlineStyleCurly, tcell.ColorGray)
+	case api.UnderSpell:
+		ts = ts.Underline(tcell.UnderlineStyleSolid, tcell.ColorGray)
+	}
+	return ts
+}
+
+func baseStyle(st api.Style) tcell.Style {
 	switch st {
 	case api.StyleReverse:
 		return tcell.StyleDefault.Reverse(true)

@@ -66,6 +66,8 @@ type Doc struct {
 	watchPath string // scratch: where its file was last found (watch.go)
 
 	lsp *lspDoc // language server state (lsp_doc.go); nil until StartLSP reaches it
+
+	probs *docProblems // merged problems of all sources (problems.go); nil until asked for
 }
 
 // Title is what the tab shows: the file's base name, or a scratch's first

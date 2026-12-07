@@ -119,8 +119,38 @@ func (KeyEvent) isEvent()    {}
 func (PasteEvent) isEvent()  {}
 func (ResizeEvent) isEvent() {}
 
-// Style is the small set of looks the UI uses.
+// Style is the small set of looks the UI uses: one of the base styles below
+// in the low five bits, plus an optional underline kind in the top three
+// (WithUnder). The underline is drawn on top of the base look, so a keyword
+// stays purple with a red wave under it.
 type Style uint8
+
+// Underline is a kind of underline (diagnostics, P4-12). The terminal layer
+// decides how each is drawn.
+type Underline uint8
+
+// Underline kinds.
+const (
+	UnderNone    Underline = iota
+	UnderError             // curly, red
+	UnderWarning           // curly, yellow
+	UnderInfo              // curly, dim (information and hints)
+	UnderSpell             // straight, dim (spelling, P4-17)
+)
+
+const (
+	styleBaseMask  Style = 1<<5 - 1
+	styleUnderBits       = 5
+)
+
+// Base returns s without its underline.
+func (s Style) Base() Style { return s & styleBaseMask }
+
+// Under returns s's underline kind.
+func (s Style) Under() Underline { return Underline(s >> styleUnderBits) }
+
+// WithUnder returns s with underline kind u (UnderNone removes it).
+func (s Style) WithUnder(u Underline) Style { return s.Base() | Style(u)<<styleUnderBits }
 
 // Styles.
 const (
