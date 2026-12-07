@@ -55,6 +55,7 @@ type spellState struct {
 	quit   chan struct{}
 	bg     sync.WaitGroup
 	hinted bool // the "harper-ls not found" hint was shown
+	adds   int  // words added so far: a reload that began before one must not undo it
 }
 
 // spellDoc is a tab's built-in spell check state (Doc.spell).
@@ -346,7 +347,7 @@ func (ws *Workspace) SpellReloadDictionary(force bool) {
 	if !st.on || st.dict == nil {
 		return
 	}
-	dict, chk := st.dict, st.chk
+	dict, chk, adds := st.dict, st.chk, st.adds
 	ws.spellBackground(func() func() {
 		changed, err := dict.Reload(force)
 		words := dict.Words()
@@ -355,7 +356,7 @@ func (ws *Workspace) SpellReloadDictionary(force bool) {
 				ws.setStatus("Cannot read %s: %v", dict.Path(), err)
 				return
 			}
-			if changed || force {
+			if (changed || force) && ws.spell.adds == adds {
 				chk.SetPersonal(words)
 				ws.spell.epoch++
 				ws.harperDictionaryChanged()
@@ -374,6 +375,7 @@ func (ws *Workspace) SpellAddWord(word string) {
 		return
 	}
 	st.chk.AddPersonal(word)
+	st.adds++
 	st.epoch++
 	ws.setStatus("Added %q to the dictionary", word)
 	dict, chk := st.dict, st.chk
