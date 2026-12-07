@@ -108,6 +108,24 @@ func splitSteps() []expect {
 	return []expect{bs, ab, bt, o, cb}
 }
 
+// lspSteps are the Phase 4 key candidates (P4-19): completion, go to
+// definition and back, hover, next/previous problem. Run with -guided -set lsp.
+func lspSteps() []expect {
+	with := func(e expect, hint string) expect { e.Hint = hint; return e }
+	return []expect{
+		with(expect{Label: "Ctrl+Space", Key: tcell.KeyRune, Str: " ", Mod: tcell.ModCtrl}, "candidate: Code: Complete (macOS may use it to switch input sources)"),
+		with(named("F12", "", tcell.KeyF12, 0), "candidate: Code: Go to Definition"),
+		with(altRune('d'), "candidate: Code: Go to Definition"),
+		with(altRune('-'), "candidate: Code: Go Back"),
+		with(altRune(','), "candidate: Code: Go Back"),
+		with(altRune('k'), "candidate: Code: Show Hover"),
+		with(altRune('h'), "candidate: Code: Show Hover"),
+		with(named("F8", "", tcell.KeyF8, 0), "candidate: Problems: Next"),
+		with(named("Shift+F8", "", tcell.KeyF8, tcell.ModShift), "candidate: Problems: Previous"),
+		with(altRune('e'), "candidate: Problems: Next"),
+	}
+}
+
 // runGuided walks all steps. It returns early (remaining steps NOT TESTED) when
 // Esc is pressed twice quickly during the drain phase after a capture; the step
 // being tested then is also NOT TESTED. Results always has len(cfg.Steps) rows.

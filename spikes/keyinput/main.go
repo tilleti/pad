@@ -38,7 +38,7 @@ var stepSet = "all"
 
 func main() {
 	guided := flag.Bool("guided", false, "walk through a fixed key checklist and write a markdown results table")
-	set := flag.String("set", "all", "guided key set: all, or split (Phase 3 split-pane key candidates)")
+	set := flag.String("set", "all", "guided key set: all, split (Phase 3 split-pane key candidates) or lsp (Phase 4 LSP key candidates)")
 	flag.Parse()
 	stepSet = *set
 	screen, err := tcell.NewScreen()
@@ -145,8 +145,11 @@ func main() {
 func runGuidedMode(screen tcell.Screen) string {
 	prog := os.Getenv("TERM_PROGRAM")
 	cfg := defaultGuidedConfig()
-	if stepSet == "split" {
+	switch stepSet {
+	case "split":
 		cfg.Steps = splitSteps()
+	case "lsp":
+		cfg.Steps = lspSteps()
 	}
 	cfg.Header = "PAD key-input guided mode. Terminal: " + prog + " TERM=" + os.Getenv("TERM")
 	results := runGuided(screen, cfg)
