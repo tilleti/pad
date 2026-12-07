@@ -56,6 +56,9 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 	if !a.WS.MouseEnabled() {
 		return ActionNone
 	}
+	if a.cmp != nil && a.cmpMouse(ev) {
+		return ActionNone // the completion popup used it
+	}
 	switch {
 	case a.menu != nil:
 		return a.menuMouse(ev)

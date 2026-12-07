@@ -40,6 +40,8 @@ type App struct {
 	rv     *restoreView // the Restore Previous Version overlay while open (restore.go)
 	sv     *serversView // the LSP: Show Servers overlay while open (servers.go)
 	fsLast *fileSearch  // the last search, for Search: Show Last Results
+	cmp    *cmpState    // the completion popup while open (completion.go)
+	cmpq   cmpQueue     // completion requests: scheduled, in flight
 
 	poolName string // non-default pool's folder name, "" for the default (poolmark.go)
 	title    string // the window title last sent to the screen (poolmark.go)
@@ -75,6 +77,7 @@ func (a *App) SetClipboard(c Clipboard) { a.clip = c }
 // HandleEvent processes one terminal event and reports whether to quit.
 func (a *App) HandleEvent(ev api.Event) Action {
 	act := ActionNone
+	typed := false // a character was typed into the text (completion may start)
 	switch ev := ev.(type) {
 	case api.KeyEvent:
 		a.WS.Status = ""
@@ -99,9 +102,12 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			act = a.fsKey(ev)
 		} else if a.find.bar != nil {
 			act = a.findKey(ev)
+		} else if a.cmp != nil && a.cmpKey(ev) {
+			// the completion popup used the key
 		} else {
 			e := a.active()
 			act = e.HandleKey(ev)
+			typed = isTyped(ev)
 		}
 	case api.MouseEvent:
 		act = a.handleMouse(ev)
@@ -136,9 +142,10 @@ func (a *App) HandleEvent(ev api.Event) Action {
 	case api.ResizeEvent:
 		// Draw reads the size from the screen.
 	}
-	a.WS.Tick()
+	a.Tick()
 	a.syncPanes()
 	a.findSync()
+	a.cmpAfter(typed)
 	return act
 }
 
@@ -198,6 +205,7 @@ func (a *App) Draw(s api.Screen) {
 	a.fsDraw(ts, fr.w, fr.h)
 	a.rvDraw(ts, fr.w, fr.h)
 	a.svDraw(ts, fr.w, fr.h)
+	a.cmpDraw(ts, fr)
 	if a.menu != nil {
 		a.drawMenu(s)
 	} else if a.pal != nil {
