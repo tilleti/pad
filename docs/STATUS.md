@@ -9,17 +9,50 @@ Last updated: 2026-12-07. Read this first when resuming; then `docs/decisions.md
 | # | Phase 4 work item | State |
 |---|---|---|
 | 0 | Spec, D-72 to D-75, STATUS | Pushed to `phase-4` |
-| 1 | Settings file, named pools | Not started |
-| 2 | LSP protocol layer, fake server | Not started |
-| 3 | Server manager, scratch mirrors, Show Servers | Not started |
-| 4 | Diagnostics, Problems list | Not started |
-| 5 | Hover, Go to Definition, Go Back | Not started |
-| 6 | Completion | Not started |
-| 7 | Spell checking (built-in, Harper) | Not started |
-| 8 | Real-server CI, LSP crash test | Not started |
-| 9 | Key check, docs | Not started |
+| 1 | Settings file, named pools | Merged (#54) |
+| 2 | LSP protocol layer, fake server | Merged (#55) |
+| 3 | Server manager, scratch mirrors, Show Servers | Merged (#56) |
+| 4 | Diagnostics, Problems list | Merged (#57) |
+| 5 | Hover, Go to Definition, Go Back | In review (#58) |
+| 6 | Completion | In review |
+| 7 | Spell checking (built-in, Harper) | In review |
+| 8 | Real-server CI, LSP crash test | In review |
+| 9 | Key check (D-76), key bindings, `docs/lsp.md`, README, STATUS | In review |
 
 Owner's Mac has every table server installed except jdtls and csharp-ls (2026-12-07); Harper is installed too.
+
+### Phase 4 acceptance criteria (`docs/phase-4.md`)
+
+1. Go and Python in a file and a scratch: diagnostics, hover, definition, completion from the palette and keys: met by tests with the fake server and with real `gopls` and `basedpyright` in CI (`PAD_REAL_LSP=1`). Keys (D-76) checked by the owner in Ghostty, VS Code and Terminal.app; mock-terminal tests cover each key and alias. **Owner: dogfood both by hand.**
+2. No server installed: Phase 3 behaviour plus a one-time hint; a hung or crashing server never delays typing or loses text: met (tests, `cmd/pad/crash_lsp_test.go`; quit with a hung server about 505 ms).
+3. Spelling with nothing installed, suggestions, personal dictionary; Harper used when installed: met by tests (Harper by a fake server). **Owner: try with the real `harper-ls`.**
+4. `settings.toml` overrides or adds a server, turns LSP or spelling off, defines named pools; a broken file never stops PAD: met (tests).
+5. Other table languages by hand on macOS: **not done yet; owner's checklist below.** Java and C# best effort.
+6. Every new action in the palette; performance targets; CI green on three OSes: met locally; CI to confirm on the PRs.
+7. Owner dogfoods for about a week: **pending.**
+
+### Hand checks on macOS (owner)
+
+For each language: open the sample as a file inside a small project (create the folder, add the marker file) and again pasted into a scratch with the language set (`Scratch: Set Language…`). Check: (1) a problem is underlined and listed (F8 moves to it); (2) Alt+K shows hover on a symbol; (3) F12 jumps to a definition and Alt+- comes back; (4) typing a few letters opens completion and Tab accepts. "LSP: Show Servers" tells you if the server is missing.
+
+| Language | Project marker | Sample idea |
+|---|---|---|
+| Go, Python (gate) | `go.mod` / `pyproject.toml` | Go: `package main` with `func main() { x := 1 }` (unused variable); Python: `import os` unused plus `print(undefined_name)` |
+| TS/JS | `package.json` | `const n: number = "a"; function f() {}; f(` |
+| HTML | none | `<div><span></div>` and typing `<di` |
+| CSS | none | `a { colr: red; }` and `a { col` |
+| JSON | none | `{"a": 1,}` (trailing comma) |
+| YAML | none | `a: [1, 2` (unclosed) |
+| Bash | none | `echo $(` unclosed, `if [ -z $x ]` (quoting hint) |
+| Markdown | none | two headings, a `[link](#heading)`; go to definition on the link |
+| C/C++ | `compile_flags.txt` | `int main() { int x = "a"; }` |
+| Rust | `Cargo.toml` (`cargo new`) | `fn main() { let x: i32 = "a"; }` |
+| Lua | none | `local x = ; print(y)` |
+| TOML | none | `a = ` and `[t` |
+| Harper | none | a Markdown scratch with `teh quick brown fox` and `This are wrong` |
+| Java, C# (optional) | `pom.xml` / `.csproj` | `class A { int x = "a"; }` |
+
+Also: kill a server (`pkill gopls`) while typing and confirm PAD carries on; quit with a server running.
 
 ## Phase 3 record
 
@@ -94,11 +127,13 @@ Implementation choices awaiting owner confirmation are in `docs/assumptions-and-
 
 ## Next steps
 
-1. Agents: Phase 4 work items in the order of `docs/phase-4.md` (1 and 2 in parallel first).
+1. Owner: review and merge the open Phase 4 PRs into `phase-4` (items 5 to 9).
+2. Owner: the macOS hand checks above, then dogfood for about a week.
+3. Owner: confirm the "not yet confirmed" Phase 4 sections in `docs/assumptions-and-open-questions.md` (settings file, protocol layer, server manager, diagnostics, hover and definition, completion, real-server tests, spelling), so they can be promoted to decisions; then merge `phase-4` to `main` and update CLAUDE.md's phase line.
 
 ## Open questions still pending
 
-Linux terminals and other Windows terminals (macOS: D-31, Windows Terminal: D-50); themes; the optional `pad` CLI; self-update and telemetry; which later settings are per pool (D-75 made the file); release channels.
+Key bindings for Phase 4 are decided (D-76). Still open: whether Go Forward, Problems: Show and the LSP commands should get keys later; Linux terminals and other Windows terminals (macOS: D-31, Windows Terminal: D-50); themes; the optional `pad` CLI; self-update and telemetry; which later settings are per pool (D-75 made the file); release channels.
 
 ## Environment notes
 

@@ -4,14 +4,14 @@
 
 A terminal-native editor where **scratch is first-class**. Open it, type, close it. Nothing needs a name, nothing needs saving, nothing is lost. When a scratch earns it, save it as a real file.
 
-> **Status:** early but usable, used daily by its author. Phases 1 to 3 are done: a notepad that never loses anything, finding anything, and safe editing of real files with highlighting, split panes and local history. Next is LSP (Phase 4). There are no releases yet; build from source. Keys and file formats may still change.
+> **Status:** early but usable, used daily by its author. Phases 1 to 4 are built: a notepad that never loses anything, finding anything, safe editing of real files with highlighting, split panes and local history, and language servers (problems, hover, go to definition, completion) with built-in spell checking. Phase 4 is in review on `phase-4`; Phase 5 (polish) is next. There are no releases yet; build from source. Keys and file formats may still change.
 
 ## The idea in five lines
 
 1. One **global scratch pool**: every scratch lives in one place, whatever folder you launched from.
 2. Scratches **always autosave** and come back on the next launch. No filenames, no save prompts.
 3. A scratch can be **promoted to a real file** (Save As). The tab stays open, now pointing at the file.
-4. PAD also **opens and edits real files**, with tabs, split panes, syntax highlighting, search and replace, and LSP.
+4. PAD also **opens and edits real files**, with tabs, split panes, syntax highlighting, search and replace, language servers and spell checking.
 5. **Plain files underneath**: the pool is a folder of text files, readable by any tool and safe to sync.
 
 ## Where it runs
@@ -39,6 +39,9 @@ Or from a clone of this repository: `go run ./cmd/pad`.
 | Save / Save As | Ctrl+S (Save As is in the palette). Real files autosave too (750 ms after you stop typing); "File: Toggle Autosave for Files" turns that off |
 | Find / Replace | Ctrl+F / Ctrl+R |
 | Switch tab | Alt+1..9 |
+| Hover / go to definition / go back | Alt+K / F12 / Alt+- (palette: Code: …) |
+| Complete (it also pops up by itself) | Ctrl+Space |
+| Next / previous problem | F8 / Shift+F8 |
 | Split right / focus next pane | Ctrl+] / Alt+O (Split Down, Close Pane and Focus Previous are in the palette and the ≡ View menu) |
 | Menu | F10, or click ≡ (at the right of the tab bar, or the top row of a side tab list, above the divider) |
 | Undo / redo | Ctrl+Z / Ctrl+Y |
@@ -65,6 +68,21 @@ Scratches live in `~/Library/Application Support/PAD/pool` on macOS (`$XDG_DATA_
 - **Local history:** PAD keeps earlier versions of every buffer on this machine (when opened, after 30 s idle, on each Ctrl+S, before a reload, restore or replace). "File: Restore Previous Version…" lists them with a preview; Enter restores one as a single undo step. "File: Revert to Opened Version" goes straight back to how the file was when you opened it. Kept: 100 versions per buffer, 30 days (the newest 10 always), 500 MiB per pool.
 - **Highlighting** follows the file extension, in your terminal's own colours. "View: Toggle Syntax Highlighting" turns it off for a tab.
 
+## Code help and spelling
+
+- **Problems** from the language server are underlined as you type; the status line shows `✖2 ⚠5` and the message under the cursor. "Problems: Show" lists them.
+- **Hover** (Alt+K), **go to definition** (F12) with **go back** (Alt+-), and **completion** (a popup after you type, Tab or Enter accepts; Ctrl+Space asks at once). All of it works in scratches too, each scratch being its own one-file project.
+- **Spelling** works with nothing installed (built-in English word list; prose files, scratches, and comments and strings in code). If `harper-ls` is installed, PAD uses it instead for spelling and grammar. A personal dictionary is `dictionary.txt` in the config folder.
+- Languages: Go, Python, TypeScript/JavaScript, HTML, CSS, JSON, YAML, Bash, Markdown, C/C++, Rust, Lua, TOML, and Java and C# (best effort). Go and Python are tested against the real servers in CI; the others have been tried by hand on macOS only.
+
+### Language servers
+
+PAD finds servers on your `PATH` and never installs them. For Go and Python on macOS: `brew install gopls basedpyright`. "LSP: Show Servers" (palette) lists every language, whether its server was found, and the install command for your OS. The full table, settings and troubleshooting are in [docs/lsp.md](docs/lsp.md). The keys were checked in Ghostty, VS Code and Terminal.app on macOS (Ctrl+Space does not reach PAD in VS Code); Windows and Linux terminals are untested. Every command is in the palette.
+
+## Settings
+
+Hand-edited, optional: `settings.toml` in `~/Library/Application Support/pad/` (macOS), `%AppData%\pad\` (Windows) or `~/.config/pad/` (Linux). "Settings: Open Settings File" creates it from a commented template and opens it. PAD reads it and never rewrites it. It sets language servers, spelling, completion, and named pools.
+
 ## Work and personal pools
 
 Each running instance uses one pool. Pick another with the `--pool` flag or the `PAD_POOL` environment variable:
@@ -74,11 +92,18 @@ pad --pool ~/work-pool
 PAD_POOL=~/work-pool pad
 ```
 
-To make a work pool a one-word command, add an alias to your shell profile:
+Or name the pool in `settings.toml` and use `pad --pool work` (or `PAD_POOL=work`):
 
-```sh
-alias padw='pad --pool ~/work-pool'
+```toml
+[pool.work]
+path = "~/work-pool"
+
+# optional: settings for this pool only
+[pool.work.spell]
+engine = "builtin"
 ```
+
+A shell alias such as `alias padw='pad --pool ~/work-pool'` still works too.
 
 When the pool is not the platform default, the window title shows the pool folder name (`PAD — <tab> · work-pool`) and the focused pane's status line shows `[work-pool]`. With the default pool, neither appears. Each pool keeps its own tabs, settings and local history (D-36).
 
@@ -90,7 +115,7 @@ When the pool is not the platform default, the window title shows the pool folde
 | 1 | A notepad that never loses anything | Done |
 | 2 | Find anything: go anywhere, find and replace, search across files | Done |
 | 3 | Real files, comfortably: autosave, change detection, local history, highlighting, split panes, vertical tabs | Done |
-| 4 | LSP | Next |
+| 4 | LSP and spelling, settings file, named pools | In review on `phase-4` |
 | 5 | Polish: retention and trash, themes, packaging (winget, Homebrew, Scoop) | Planned |
 
 Details and acceptance criteria are in [docs/roadmap.md](docs/roadmap.md); current state and next steps in [docs/STATUS.md](docs/STATUS.md).
@@ -110,6 +135,8 @@ No extensions or marketplace, no git integration, no AI coding agents, no built-
 | [docs/assumptions-and-open-questions.md](docs/assumptions-and-open-questions.md) | Unconfirmed ideas from the original docs, and what is still open |
 | [docs/architecture.md](docs/architecture.md) | Pool, state, autosave, conflicts, promotion, history, search, LSP |
 | [docs/keybindings.md](docs/keybindings.md) | Draft keymap and terminal constraints |
+| [docs/lsp.md](docs/lsp.md) | Language servers and spelling: install table, settings, troubleshooting |
+| [docs/phase-4.md](docs/phase-4.md) | Phase 4 spec (LSP, spelling, settings file) |
 | [docs/roadmap.md](docs/roadmap.md) | Build phases with acceptance criteria |
 | [docs/tech.md](docs/tech.md) | Stack, libraries, alternatives considered |
 | [docs/competitors.md](docs/competitors.md) | Landscape research (as of November 2026) |
