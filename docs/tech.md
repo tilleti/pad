@@ -9,6 +9,7 @@
 | **Chroma** (`github.com/alecthomas/chroma/v2`, v2.27.0) | Pure-Go syntax highlighting, enough to start (D-12). Used only for its lexers (file extension to token types); PAD maps the types to a few classes and to the terminal's 16 ANSI colours itself, so none of Chroma's styles or formatters are used. MIT, CGO-free, actively maintained. Brings in `github.com/dlclark/regexp2/v2` (MIT, pure Go, a .NET-style regex engine its lexers need). Lexing speed is about 1.3 MB/s per core, so PAD lexes in the background |
 | **fsnotify** (`github.com/fsnotify/fsnotify`) | File-change signal for the store, alongside mtime/size polling. BSD-3, CGO-free, widely used. (D-44) |
 | **clipperhouse/uax29** and **clipperhouse/displaywidth** | Grapheme clusters and display width for cursor movement (D-38). MIT, pure Go, already pulled in by tcell |
+| **BurntSushi/toml** (`github.com/BurntSushi/toml`, v1.6.0) | Reads the hand-edited `settings.toml` (D-75, P4-1). TOML suits a file people write by hand (comments, tables per language and per pool). MIT, pure Go, CGO-free, no further dependencies, about +185 KB on the binary. PAD only reads the file, never writes it |
 | **golang.org/x/sys** | Windows POSIX rename, file locks, Win32 clipboard. BSD-3, Go project. (D-36, D-43, D-44) |
 | **golang.org/x/term** | Raw mode in spike tools; already a tcell dependency. BSD-3, Go project |
 
