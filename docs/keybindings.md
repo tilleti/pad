@@ -37,6 +37,10 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 | Select all | Ctrl+A | |
 | Quit | Ctrl+Q, or "Quit" in the palette | VS Code keeps Ctrl+Q. Closing the terminal is also safe: text is already saved |
 | Split right / focus next pane | Ctrl+] / Alt+O (D-70) | Alt+O needs Option as Meta on macOS terminals (see setup tips). Split Down, Close Pane and Focus Previous Pane are palette and ≡ View menu only. A click focuses a pane |
+| Go to definition / go back | F12 / Alt+- (D-76) | Go Back also accepts Alt+`–`, which is what VS Code sends for Alt+-. Go Forward is palette and ≡ Language menu only |
+| Hover | Alt+K (D-76) | Any other key closes the box; Up/Down/PgUp/PgDn scroll it |
+| Complete | Ctrl+Space (D-76) | Completion also pops up by itself. Not available in VS Code (it keeps Ctrl+Space); legacy terminals send it as NUL, which PAD accepts. macOS may use it to switch input sources: then use the palette |
+| Next / previous problem | F8 / Shift+F8 (D-76) | Terminal.app sends Shift+F8 as F16, which PAD treats as Shift+F8. Ghostty sends a stray Meta+c before F8, which PAD ignores |
 | Tab position | palette and `≡` View menu (no key): View: Tabs on Top, View: Tabs on Left, View: Tabs on Right | Kept per pool; below 60 columns the top bar is used |
 | Restore previous version, revert to opened version | palette and `≡` File menu (no key) | "File: Restore Previous Version…", "File: Revert to Opened Version" |
 
@@ -65,6 +69,7 @@ These do not reach the program on macOS in either tested terminal, or merge with
 - Cmd+anything (terminal-dependent)
 - F1, F3, F5, F6, Ctrl+Q as the only binding (VS Code keeps them)
 - Ctrl+\ (missing in Terminal.app), Alt+\ (arrives as `«` in VS Code and as Ctrl+\ in Terminal.app), Alt+` (arrives as a plain backtick in VS Code): split-key check, 2026-12-05
+- Alt+, (arrives as `≤` in VS Code), Alt+E (arrives as Ctrl+E in Terminal.app): LSP key check, 2026-12-07. Alt+D and Alt+H work in all three but are not used. Ctrl+Space is missing in VS Code, so nothing may depend on it
 
 Home, End, PgUp, PgDn and Delete work in Ghostty; Terminal.app still to retest.
 
