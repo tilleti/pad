@@ -1,10 +1,27 @@
 # Project status and handoff
 
-Last updated: 2026-12-07. Read this first when resuming; then `docs/decisions.md` and `docs/phase-3.md`.
+Last updated: 2026-12-07. Read this first when resuming; then `docs/decisions.md` and `docs/phase-4.md`.
 
 ## Where we are
 
-**Phases 0 to 3 are done and merged to `main`** (Phase 1: 2026-11-25, #21; Phase 2: 2026-12-05, #39; Phase 3: 2026-12-07, spec `docs/phase-3.md`, approved as D-68; D-69 to D-71 added during the phase). **Next: Phase 4 (LSP); its spec is not written yet.**
+**Phases 0 to 3 are done and merged to `main`** (Phase 1: 2026-11-25, #21; Phase 2: 2026-12-05, #39; Phase 3: 2026-12-07, #53, spec `docs/phase-3.md`, approved as D-68; D-69 to D-71 added during the phase). **Phase 4 (LSP) is in progress on branch `phase-4`: spec `docs/phase-4.md`, approved 2026-12-07 (D-73; spelling D-74, settings file D-75). Backlog of unconfirmed Phase 2/3 choices confirmed as D-72.**
+
+| # | Phase 4 work item | State |
+|---|---|---|
+| 0 | Spec, D-72 to D-75, STATUS | Pushed to `phase-4` |
+| 1 | Settings file, named pools | Not started |
+| 2 | LSP protocol layer, fake server | Not started |
+| 3 | Server manager, scratch mirrors, Show Servers | Not started |
+| 4 | Diagnostics, Problems list | Not started |
+| 5 | Hover, Go to Definition, Go Back | Not started |
+| 6 | Completion | Not started |
+| 7 | Spell checking (built-in, Harper) | Not started |
+| 8 | Real-server CI, LSP crash test | Not started |
+| 9 | Key check, docs | Not started |
+
+Owner's Mac has every table server installed except jdtls and csharp-ls (2026-12-07); Harper is installed too.
+
+## Phase 3 record
 
 Workflow: each work item is a small PR into `phase-3`, merged once CI is green on Windows, macOS and Ubuntu. Coding agents commit locally in their worktrees; the main session reviews, pushes and opens the PRs. Branches already pushed are updated with merge commits, not rebases (force-push is blocked by the auto-mode classifier); PRs are squash-merged. `phase-3` merges to `main` after owner review and dogfooding.
 
@@ -20,7 +37,7 @@ Workflow: each work item is a small PR into `phase-3`, merged once CI is green o
 | 8 | Vertical tabs on the left or right (P3-10, D-66) | Merged (#50) |
 | 9 | Pool indicator in the title and status line (P3-12) | Merged (#49) |
 | 10 | Split keys checked in Ghostty, VS Code, Terminal.app (#48); Ctrl+] / Alt+O bound (D-70); README, keybindings, STATUS | Merged (#51) |
-| 11 | Side tab list look after dogfooding: plain indented tabs, blue `▌` on the active one, `≡` set apart by a divider (D-71) | This PR |
+| 11 | Side tab list look after dogfooding: plain indented tabs, blue `▌` on the active one, `≡` set apart by a divider (D-71) | Merged (#52) |
 
 **Acceptance criteria** (`docs/phase-3.md`):
 
@@ -77,12 +94,11 @@ Implementation choices awaiting owner confirmation are in `docs/assumptions-and-
 
 ## Next steps
 
-1. Owner: confirm or change the choices marked "not yet confirmed" in `docs/assumptions-and-open-questions.md` (Phase 2 and Phase 3 sections).
-2. Agent: write the Phase 4 (LSP) spec. It needs the first LSP languages decided (open question 6).
+1. Agents: Phase 4 work items in the order of `docs/phase-4.md` (1 and 2 in parallel first).
 
 ## Open questions still pending
 
-Linux terminals and other Windows terminals (macOS: D-31, Windows Terminal: D-50); themes; the optional `pad` CLI; first LSP languages; self-update and telemetry; per-pool settings; release channels.
+Linux terminals and other Windows terminals (macOS: D-31, Windows Terminal: D-50); themes; the optional `pad` CLI; self-update and telemetry; which later settings are per pool (D-75 made the file); release channels.
 
 ## Environment notes
 

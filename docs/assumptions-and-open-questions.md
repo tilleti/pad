@@ -28,7 +28,7 @@ These came from the first AI-generated doc set. Treat them as ideas to confirm, 
 - ~~How a project label is stored~~: decided, a subfolder of the pool (D-60)
 - Caps for local history (count, age, size per buffer)
 - Whether and when to add the SQLite full-text index
-- Which languages get LSP first
+- ~~Which languages get LSP first~~: decided, a wide server table with Go and Python as the Phase 4 gate (D-73)
 - Clipboard approach (native tools versus the terminal's clipboard escape sequence)
 - How the "first instance" is detected (lock file with PID in the state directory is the likely approach)
 
@@ -104,9 +104,9 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 3. ~~**Mouse support:**~~ decided (D-48); menu: `≡` dropdown, no permanent row (D-62).
 4. **Theme and colors:** how many themes, light and dark.
 5. **Optional `pad` CLI** (`pad new`, `pad ls`, `pad search`) over the same pool: include in Phase 0 or 1?
-6. **First LSP languages.**
+6. ~~**First LSP languages.**~~ decided (D-73).
 7. **Self-update and telemetry:** assumed none; confirm.
-8. **Per-pool settings:** which settings (retention, sync, default promote folder) are per pool versus global.
+8. **Per-pool settings:** partly decided (D-75): a hand-edited `settings.toml` with global values and `[pool.<name>]` sections. Still open: which later settings (retention, sync, default promote folder) are per pool.
 
 ## Delete scratch (confirmed 2026-11-25 as D-57; real files can now be deleted with confirmation)
 
@@ -127,7 +127,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 2. The last 5 commands run from the palette come first, newest first (a quiet one too, while it is recent). The rest is sorted by title, so categories group together. The recent list is per run, not saved.
 3. Matching: a title that starts with the whole query gets a bonus, so typing a title from its start always finds it first ("Select: Line" before "Select: Line End").
 
-## Ctrl+O folder picker details (Phase 2, D-64; not yet confirmed)
+## Ctrl+O folder picker details (Phase 2, D-64; confirmed 2026-12-07 as D-72)
 
 1. Recents live in `recent.json` in the pool's state folder (atomic write, `0600`): the last 10 files opened with Ctrl+O (or File: Open) and the last 10 folders those files came from, newest first. Files given on the command line or restored from the session are not recorded. Any running instance may update it: each update re-reads the file, adds the path and rewrites it, so the last writer wins (two instances opening at the same instant can lose one entry). Missing files and folders are skipped when the list is shown, not deleted from the file.
 2. Recents are listed (and matched while filtering) only in the start folder. The start folder is the active file tab's folder, else the launch folder.
@@ -137,7 +137,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 6. An unreadable folder shows "Cannot read folder: ..." in the footer and still lists `..`. On Windows going up from a drive root shows the drive list (A: to Z: probed with `os.Stat`).
 7. The wheel moves the selection (like the palette); a click on a row selects and accepts it; a click outside the box closes it.
 
-## Go anywhere: sources and ranking (Phase 2 work item 5, not yet confirmed)
+## Go anywhere: sources and ranking (Phase 2 work item 5, confirmed 2026-12-07 as D-72)
 
 1. Listings are cached in memory and built off the UI goroutine: the pool list refreshes every time Ctrl+P opens and on focus gain (only files whose mtime or size changed are re-read for their title); the folder list is built on first Ctrl+P use, when the search folder changes and on focus gain once Ctrl+P was used. No fsnotify watcher on the pool: Ctrl+P always refreshes on open, which already covers the workspace's own creates, saves, renames and deletes.
 2. Folder listing skips dot-files and dot-folders, `node_modules`, `vendor`, `target`, `dist`, `build`, files over 1 MiB, and never follows symlinked folders (a symlink to a file is listed). Binary files are not detected for listing (a NUL check would open every file); a listed binary opens read-only. Capped at 20 000 files; a "(file list truncated…)" row ends the results then. Paths are shown with `/` on every OS.
@@ -152,7 +152,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 
 1. The conflict check (D-44) treats a file with the same mtime and size as unchanged without hashing. A same-size external edit within one filesystem clock tick (a few ms on Linux ext4) of PAD's last read or write is not detected. Rare in practice; revisit for real-file autosave in Phase 3 (option: always compare the hash before writing).
 
-## Find bar behavior chosen in Phase 2 PR "find bar and replace" (not yet confirmed)
+## Find bar behavior chosen in Phase 2 PR "find bar and replace" (confirmed 2026-12-07 as D-72)
 
 1. The current match is selected in the buffer with the cursor at its start, so the view always shows where the match begins. Esc closes the bar and leaves that selection. Find matches are drawn over a selection while the bar is open.
 2. Ctrl+F and Ctrl+R open on the find field. Opening with a one-line selection uses it as the query; otherwise the last query comes back with its text selected (typing replaces it). With the bar already open, Ctrl+F focuses the find field and Ctrl+R shows and focuses the replace field.
@@ -161,7 +161,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 5. While the bar is open Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+P, F1, Alt+1..9 and Ctrl+Q still work. Switching tabs closes the bar. The bar is per App; options, query and replacement last for the session.
 6. Replace refuses on a read-only buffer with a status message. Replace All reports "Replaced N" and is one undo step. Matches never span lines (internal/search), so the replacement is one line.
 
-## Label and pin commands chosen in Phase 2 PR "label and pin commands" (not yet confirmed)
+## Label and pin commands chosen in Phase 2 PR "label and pin commands" (confirmed 2026-12-07 as D-72)
 
 1. One toggle command, "Scratch: Toggle Pin" (`scratch.pin`), instead of separate Pin and Unpin commands; the status bar says "Pinned" or "Unpinned". It is palette-only, like Set Label.
 2. The tab bar shows only the pin mark: `▪ title`. A label is not drawn in the tab (tabs are capped at 28 cells and titles matter more); the status bar shows `#label` after the title of the active scratch instead.
@@ -170,7 +170,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 5. Both commands save pending text synchronously, then rename with a conflict check. Refusals: "Changed elsewhere; not moved", "A scratch with that name already exists there; not moved", a tab whose text sits in a conflict copy ("Cannot change: this tab's text is in a conflict copy"), a scratch whose file was deleted behind our back ("Scratch file was deleted elsewhere — Ctrl+S to re-save first"). File tabs: "Labels are for scratches" / "Pins are for scratches".
 6. Menu order under Scratch: Set Label…, Toggle Pin, Set Language…, Delete (Move to Trash).
 
-## Search in pool and folder: behavior chosen in Phase 2 work item 6 (not yet confirmed)
+## Search in pool and folder: behavior chosen in Phase 2 work item 6 (confirmed 2026-12-07 as D-72)
 
 1. Files searched: every scratch in the pool root and label folders (conflict copies included and marked `[conflict copy]`; the trash never) plus the files the folder walk lists under the search folder (same skips as go-anywhere, P2-5). Files inside the pool are not searched twice when the search folder contains the pool. The folder walk for a search is capped at 200 000 files (go-anywhere's 20 000 is a listing limit, not a search limit).
 2. Skipped after listing, and counted as "(N skipped)" in the header: files over 1 MiB (re-checked at read time), binary files (a NUL byte in the first 8 KiB) and files that are not valid UTF-8. Invalid UTF-8 is skipped rather than searched as bytes: the editor opens such files read-only, so replace-across-files could not change them. Unreadable files are skipped silently.
@@ -183,7 +183,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 9. A long line is stored as a window of at most 2 KiB around the match so 2 000 results never keep megabytes of file text alive; the display drops indentation and scrolls the line (with a leading "…") so the first match is visible.
 10. Quitting cancels a running search, so the final save never waits for it.
 
-## Replace across files: behavior chosen in Phase 2 work item 7 (not yet confirmed)
+## Replace across files: behavior chosen in Phase 2 work item 7 (confirmed 2026-12-07 as D-72)
 
 1. Entry: "Search: Replace in Results…" (`search.replace-files`, palette and Search menu) or Alt+P inside the overlay. From the palette it brings back the last results first. It refuses while a search is running, with no results, or when the results are stale (after a replace; search again first). It replaces what the results were found with (the query and options of the run, not whatever is typed in the query field now).
 2. "Replace with:" is a line editor; Enter takes the text exactly (no trimming; empty deletes the matches). With regex on, `$1` and `${name}` expand with Go's rules (so `$1abc` reads group "1abc": write `${1}abc`). The label says so. Esc goes back to the results.
@@ -217,7 +217,7 @@ Owner request after dogfooding Phase 2. D-45 left vertical tabs as a possible Ph
 
 **Recommended timing:** not in Phase 2 (feature-complete and dogfooded; adding layout work now reopens it). Do it in Phase 3, right after split panes: both need "editor in a rectangle", and designing split panes with a sidebar in mind avoids doing that refactor twice. Confirmed by the owner (D-66).
 
-## Syntax highlighting: behavior chosen in Phase 3 work item 5 (not yet confirmed)
+## Syntax highlighting: behavior chosen in Phase 3 work item 5 (confirmed 2026-12-07 as D-72)
 
 - **Lexer choice**: Chroma's own filename matching on `file<ext>` (so `.go`, `.py`, `.ts`, `.tsx`, `.json`, `.yaml`, `.md`, `.sh`, `.c`, `.h`, and the rest of Chroma's list). Chroma's "plaintext"/fallback lexer counts as none. Extensions with no lexer, and scratches without an extension, stay plain. Content sniffing (shebang lines) is not used.
 - **Classes and colours**: keyword (magenta, ANSI 5), string (green), comment (grey, ANSI 8), number (yellow, ANSI 3), type and builtin (cyan, ANSI 6), punctuation and operators (dim). Chroma's preprocessor tokens (`#include`) count as keywords, markdown headings as keywords, and tag names (JSON/YAML keys, HTML tags) and decorators as type. Names, functions and variables stay plain. Grey comments can be hard to read on a few terminal schemes; a theme (Phase 5) is the fix.
@@ -230,7 +230,7 @@ Owner request after dogfooding Phase 2. D-45 left vertical tabs as a possible Ph
 - **Toggle**: "View: Toggle Syntax Highlighting" is per tab, on by default, and not saved in the session (a restart turns it on again), like the word wrap toggle's per-tab status.
 - **Colours need terminals with ANSI colour**: no fallback for monochrome terminals.
 
-## Local history: behavior chosen in Phase 3 work item 2 (not yet confirmed)
+## Local history: behavior chosen in Phase 3 work item 2 (confirmed 2026-12-07 as D-72)
 
 The store is `internal/history`; the triggers are in `internal/app/history.go`. P3-3, P3-4 and P3-5 (D-68) are implemented as written; these are the details the spec left open.
 
@@ -244,7 +244,7 @@ The store is `internal/history`; the triggers are in `internal/app/history.go`. 
 8. **Retention.** Age is judged from the time in the file name, not the file's mtime. The pool cap measures bytes on disk (header included). A key whose last snapshot is pruned loses its folder and `meta.json`. Pruning runs once at startup and then every hour of the workspace clock, and its next run is part of `Workspace.NextDeadline`, so an idle editor wakes once an hour.
 9. **Not done here:** (the Restore Previous Version UI and the before-restore call are done: see "Restore previous version" below) the calls to `Snapshot` before reload and before restore (they belong to the file-watching and restore work items).
 
-## Watching open files: behavior chosen in Phase 3 work item 1 (not yet confirmed)
+## Watching open files: behavior chosen in Phase 3 work item 1 (confirmed 2026-12-07 as D-72)
 
 Choices the P3-1 and P3-13 rows left open. Code: `internal/app/watch.go`.
 
@@ -258,7 +258,7 @@ Choices the P3-1 and P3-13 rows left open. Code: `internal/app/watch.go`.
 8. Two instances (P3-13) need nothing more: each Workspace watches its own tabs. Tested in one process with two Workspaces on one pool (`TestTwoInstancesSameScratch`).
 9. A change with the same size and the same mtime is invisible to `store.Check` (it trusts them without reading); external writers that preserve both are not detected. This is the same rule saves use.
 
-## Editor in a rectangle: choices in Phase 3 work item 6 (not yet confirmed)
+## Editor in a rectangle: choices in Phase 3 work item 6 (confirmed 2026-12-07 as D-72)
 
 1. `rect{x, y, w, h}` and `layout{tabs, text}` live in `internal/ui/layout.go`; `App.Draw` computes the layout once per frame (`computeLayout`) and everything reads `App.lay`. The editor rect includes the editor's status line; the find bar and search overlays sit inside it.
 2. Drawing code is not rewritten to add an x offset. A `subScreen` view (`view(s, r)`) shifts coordinates by the rect's corner and clips to it (a wide character that would spill past the right edge is dropped). The editor, find bar, search overlays and tab bar draw in their own rect's coordinates; hit areas that code records (the search overlay's) are therefore rect-local, and mouse events are translated into them.
@@ -267,7 +267,7 @@ Choices the P3-1 and P3-13 rows left open. Code: `internal/app/watch.go`.
 5. The palette, picker, prompt and ≡ menu stay screen-centred/right-aligned; the menu drops below the tab bar's last row.
 6. Tests set a different layout with the unexported `App.layoutHook`; no setting or command exists.
 
-## Split panes: behavior chosen in Phase 3 work item 7 (not yet confirmed)
+## Split panes: behavior chosen in Phase 3 work item 7 (confirmed 2026-12-07 as D-72)
 
 P3-8 is implemented as written (palette and `≡` View menu only; keys are P3-9). Code: `internal/ui/panes.go`. The details the spec left open:
 
@@ -281,7 +281,7 @@ P3-8 is implemented as written (palette and `≡` View menu only; keys are P3-9)
 8. **Session.** `session.json` gets an optional `layout` tree: splits (`right` or `down`) with two children, panes naming their tab as the session does (scratch ID or file path), and a focus flag. It is omitted for a single pane, so old files restore as one pane and old builds ignore it. A tab that is gone (or a scratch never written) shows the active tab. The focused pane's tab is the session's active tab, and a file named on the command line replaces the focused pane's tab. A layout change is written at once, like a tab-set change.
 9. **Not done here:** resizing panes, moving a tab to another pane by drag, per-pane tab lists (there is one list), per-pane word-wrap defaults beyond the existing per-editor toggle.
 
-## Restore previous version: behavior chosen in Phase 3 work item 4 (not yet confirmed)
+## Restore previous version: behavior chosen in Phase 3 work item 4 (confirmed 2026-12-07 as D-72)
 
 P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.go`, `internal/app/linediff.go`); these are the details the spec leaves open.
 
@@ -295,7 +295,7 @@ P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.
 8. **Snapshots in flight.** Opening the list first waits for pending history writes (`Drain`), so a snapshot taken a moment ago is listed. The text compared against is the buffer as it was when the overlay opened (the overlay is modal).
 9. **Size.** The overlay draws nothing in a text area under 5 rows or 20 columns.
 
-## Real-file autosave: behavior chosen in Phase 3 work item 3 (not yet confirmed)
+## Real-file autosave: behavior chosen in Phase 3 work item 3 (confirmed 2026-12-07 as D-72)
 
 1. The setting is `files_autosave_off` in the pool's `prefs.json` (machine-local, per pool, absent = on). It is read at startup; the palette and ≡ File menu command is "File: Toggle Autosave for Files" (`file.autosave`).
 2. A file autosaves when: the setting is on, it is not read-only, its last known size is at most 10 MiB, it is not `[changed on disk]` and not `[deleted on disk]`. Otherwise it keeps the Phase 2 recovery copy (D-40). The size test uses the size recorded at last read or write, not the live buffer size.
@@ -307,7 +307,7 @@ P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.
 8. Autosaves are silent on success and take no `saved` history snapshot; only Ctrl+S does. Idle snapshots (P3-4) cover autosaved text.
 9. Status line: while the setting is off, every file tab shows `[autosave off]` as a lasting flag (like `[read-only]`), so the reason a dot stays on is visible. Scratch tabs never show it.
 
-## Pool indicator: behavior chosen in Phase 3 work item 9 (not yet confirmed)
+## Pool indicator: behavior chosen in Phase 3 work item 9 (confirmed 2026-12-07 as D-72)
 
 1. "Non-default" means the pool was named by `--pool` or `PAD_POOL` (a non-empty value). The platform default never shows the marker, even if a flag points at that same folder. The flag is kept as `Dirs.Custom` in `internal/state`; it is not inferred by comparing paths.
 2. The name is the pool folder's base name (`~/work-pool` gives `work-pool`). Two pools with the same folder name in different places look the same; the full path is not shown (the title would be too long for a tab).
@@ -316,7 +316,7 @@ P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.
 5. The status line marker `[<pool name>]` appears only in the focused pane, after the lasting flags (`[read-only]`, `[changed on disk]`, `[autosave off]`) and before the transient message. Unfocused panes have no marker.
 6. Named pools in a config file are not built: they wait for the settings-file decision (open question 8).
 
-## Vertical tabs: behavior chosen in Phase 3 work item 8 (not yet confirmed)
+## Vertical tabs: behavior chosen in Phase 3 work item 8 (confirmed 2026-12-07 as D-72)
 
 1. The setting is `tabs_pos` (`left` or `right`; absent = top) in the pool's `prefs.json`, machine-local and read at startup. Commands: "View: Tabs on Top", "View: Tabs on Left", "View: Tabs on Right" (`view.tabs-top`, `view.tabs-left`, `view.tabs-right`), also at the head of the ≡ View menu after Toggle Mouse. A change applies at once in this instance; another instance picks it up at its next start (P3-13).
 2. The strip is 25 columns: a 24-cell list plus the one-cell rule `│` against the text (the text area is the rest of the screen, full height). The terminal needs at least 60 columns; narrower, the top bar is drawn and the saved setting stays.

@@ -34,7 +34,7 @@ Chroma highlighting; the autosave-real-files setting; conflict copies; local his
 
 ## Phase 4: LSP
 
-Diagnostics, hover, go-to-definition, completion for the first languages (to be chosen); spell checking through an LSP spelling server (D-49). Scratches are real files with extensions, so they get this too.
+Diagnostics, hover, go-to-definition, completion for a wide table of languages, Go and Python first (D-73); built-in spell checking, Harper when installed (D-74); the settings file (D-75). Spec: `docs/phase-4.md`. Scratches are real files with extensions, so they get this too.
 
 *Done when:* the first chosen language works in both a file and a scratch.
 
