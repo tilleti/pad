@@ -59,6 +59,9 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 	if a.hov != nil && a.hoverMouse(ev) {
 		return ActionNone
 	}
+	if a.cmp != nil && a.cmpMouse(ev) {
+		return ActionNone // the completion popup used it
+	}
 	switch {
 	case a.dp != nil:
 		return a.defPickMouse(ev)

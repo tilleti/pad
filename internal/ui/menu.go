@@ -62,7 +62,7 @@ var menuOrder = []string{
 	"view.split-right", "view.split-down", "view.close-pane", "view.focus-next", "view.focus-prev",
 	"palette.go",
 	"scratch.set-label", "scratch.pin", "scratch.set-language", "scratch.delete",
-	"code.hover", "code.definition", "code.back", "code.forward",
+	"code.complete", "code.hover", "code.definition", "code.back", "code.forward",
 	"lsp.servers", "lsp.restart", "lsp.toggle",
 	"problems.show", "problems.next", "problems.prev",
 	"tab.new", "tab.close", "tab.next", "tab.prev",

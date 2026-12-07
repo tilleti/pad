@@ -29,7 +29,7 @@ func Run(screen api.Screen, a *App) error {
 		// A nil channel blocks forever in select, so no deadline means this
 		// case is simply never chosen.
 		var timer <-chan time.Time
-		if dl, ok := a.WS.NextDeadline(); ok {
+		if dl, ok := a.NextDeadline(); ok {
 			timer = clock.After(dl.Sub(clock.Now()))
 		}
 		select {
@@ -44,7 +44,7 @@ func Run(screen api.Screen, a *App) error {
 			apply()
 		case <-timer:
 		}
-		a.WS.Tick()
+		a.Tick()
 		a.SyncMouse(screen)
 		draw()
 	}
