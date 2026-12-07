@@ -61,6 +61,8 @@ import (
 const (
 	EnvVar    = "PAD_FAKE_LSP"
 	EnvConfig = "PAD_FAKE_LSP_CONFIG"
+	// EnvSleep makes the test binary just sleep (the child of SpawnChild).
+	EnvSleep = "PAD_FAKE_LSP_SLEEP"
 )
 
 // Config scripts the server. The zero value is a UTF-16 server with
@@ -98,6 +100,21 @@ type Config struct {
 	MalformedOn string `json:",omitempty"`
 	// AfterInitialized lists messages sent after the client's "initialized".
 	AfterInitialized []Outgoing `json:",omitempty"`
+	// CrashMax limits CrashOn to that many crashes across server processes
+	// (0 = every time); CrashState is the file that counts them. Without a
+	// CrashState file CrashOn always crashes.
+	CrashMax   int    `json:",omitempty"`
+	CrashState string `json:",omitempty"`
+	// HangAfterInit makes a subprocess stop reading its input after
+	// "initialized": it never answers again and never exits by itself (a hung
+	// server). Subprocess only.
+	HangAfterInit bool `json:",omitempty"`
+	// SpawnChild makes the server start a child process (the test binary,
+	// sleeping) during initialize and write its pid to this file: for tests
+	// of killing a whole process tree. Subprocess only.
+	SpawnChild string `json:",omitempty"`
+	// StderrText is written to stderr during initialize.
+	StderrText string `json:",omitempty"`
 }
 
 // Outgoing is a server-initiated message.
@@ -172,6 +189,15 @@ func (s *Server) State() State {
 // MaybeRunServer is for TestMain: if this process was started by
 // StartProcess it serves on stdin/stdout and exits; otherwise it returns.
 func MaybeRunServer() {
+	// A race-detector build sleeps one second at process exit by default, which
+	// would make every fake server exit slowly; children inherit this.
+	if os.Getenv("GORACE") == "" {
+		os.Setenv("GORACE", "atexit_sleep_ms=0")
+	}
+	if os.Getenv(EnvSleep) == "1" {
+		time.Sleep(10 * time.Minute)
+		os.Exit(0)
+	}
 	if os.Getenv(EnvVar) != "1" {
 		return
 	}
@@ -317,7 +343,7 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) error {
 			s.mu.Lock()
 			s.st.Methods = append(s.st.Methods, m.Method)
 			s.mu.Unlock()
-			if m.Method == s.cfg.CrashOn && s.cfg.CrashOn != "" {
+			if m.Method == s.cfg.CrashOn && s.cfg.CrashOn != "" && s.shouldCrash() {
 				if s.exitFunc != nil {
 					s.exitFunc()
 				}
@@ -334,6 +360,9 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) error {
 				return nil
 			}
 			s.notification(m)
+			if m.Method == lsp.MethodInitialized && s.cfg.HangAfterInit && s.exitFunc != nil {
+				time.Sleep(time.Hour) // stop reading: a hung server (not select{}: the runtime would call that a deadlock and exit)
+			}
 		default:
 			rctx, rcancel := context.WithCancel(ctx)
 			s.mu.Lock()
@@ -350,6 +379,22 @@ func (s *Server) Serve(rwc io.ReadWriteCloser) error {
 			}()
 		}
 	}
+}
+
+// shouldCrash applies CrashMax and CrashState.
+func (s *Server) shouldCrash() bool {
+	if s.cfg.CrashState == "" {
+		return true
+	}
+	n := 0
+	if b, err := os.ReadFile(s.cfg.CrashState); err == nil {
+		n, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+	}
+	if s.cfg.CrashMax > 0 && n >= s.cfg.CrashMax {
+		return false
+	}
+	os.WriteFile(s.cfg.CrashState, []byte(strconv.Itoa(n+1)), 0o644)
+	return true
 }
 
 func (s *Server) violate(format string, a ...any) {
@@ -520,6 +565,16 @@ func (s *Server) request(ctx context.Context, m inMsg) {
 		s.mu.Lock()
 		s.st.InitParams = m.Params
 		s.mu.Unlock()
+		if s.cfg.StderrText != "" {
+			fmt.Fprintln(os.Stderr, s.cfg.StderrText)
+		}
+		if s.cfg.SpawnChild != "" && s.exitFunc != nil {
+			cmd := exec.Command(os.Args[0])
+			cmd.Env = append(os.Environ(), EnvSleep+"=1", EnvVar+"=")
+			if cmd.Start() == nil {
+				os.WriteFile(s.cfg.SpawnChild, []byte(strconv.Itoa(cmd.Process.Pid)), 0o644)
+			}
+		}
 		reply(map[string]any{"capabilities": s.capabilities(), "serverInfo": map[string]string{"name": "fake"}})
 	case lsp.MethodShutdown:
 		s.mu.Lock()
