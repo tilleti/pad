@@ -108,6 +108,8 @@ func convertMods(m tcell.ModMask) api.Mods {
 //   - legacy Shift+Tab is KeyBacktab, advanced protocols send KeyTab+ModShift;
 //     both become {KeyTab, "", Shift}.
 //   - letters typed with Ctrl are lower-cased (Ctrl+Shift+F may carry "F").
+//   - Alt+en dash becomes Alt+-, F16 becomes Shift+F8 and NUL becomes
+//     Ctrl+Space (D-76).
 //
 // ok is false for keys PAD does not name.
 func normalizeKey(k tcell.Key, str string, mod tcell.ModMask) (api.KeyEvent, bool) {
@@ -121,6 +123,12 @@ func normalizeKey(k tcell.Key, str string, mod tcell.ModMask) (api.KeyEvent, boo
 	if k >= tcell.KeyF1 && k <= tcell.KeyF12 {
 		return api.KeyEvent{Key: api.KeyF1 + api.Key(k-tcell.KeyF1), Mods: mods}, true
 	}
+	if k == tcell.KeyF16 { // Terminal.app sends Shift+F8 as F16 (D-76)
+		return api.KeyEvent{Key: api.KeyF8, Mods: mods | api.ModShift}, true
+	}
+	if k == tcell.KeyNUL { // legacy Ctrl+Space (and Ctrl+@) is the NUL byte
+		return api.KeyEvent{Key: api.KeyRune, Text: " ", Mods: mods | api.ModCtrl}, true
+	}
 	if k == tcell.KeyGS { // a legacy Ctrl+] (0x1d); tcell usually reports the rune form
 		return api.KeyEvent{Key: api.KeyRune, Text: "]", Mods: mods | api.ModCtrl}, true
 	}
@@ -133,6 +141,11 @@ func normalizeKey(k tcell.Key, str string, mod tcell.ModMask) (api.KeyEvent, boo
 		}
 		if mods&api.ModCtrl != 0 {
 			str = strings.ToLower(str)
+		}
+		// VS Code on macOS turns Option+- into an en dash with Alt held; only
+		// with Alt, so typing an en dash still works (D-76).
+		if str == "–" && mods&api.ModAlt != 0 {
+			str = "-"
 		}
 		return api.KeyEvent{Key: api.KeyRune, Text: str, Mods: mods}, true
 	}

@@ -349,6 +349,11 @@ func isTyped(ev api.KeyEvent) bool {
 func (a *App) cmpKey(ev api.KeyEvent) bool {
 	c := a.cmp
 	if ev.Mods != 0 {
+		// A command key (Alt+K, Ctrl+S...) closes the popup and runs; Ctrl+Space
+		// is Code: Complete itself and refreshes it. Shift alone is typing.
+		if ev.Mods&^api.ModShift != 0 && !isCtrlSpace(ev) {
+			a.cmpClose()
+		}
 		return false
 	}
 	switch ev.Key {
@@ -369,9 +374,16 @@ func (a *App) cmpKey(ev api.KeyEvent) bool {
 		a.cmpClose()
 		return false
 	default:
+		if ev.Key >= api.KeyF1 && ev.Key <= api.KeyF12 { // F8, F12...
+			a.cmpClose()
+		}
 		return false
 	}
 	return true
+}
+
+func isCtrlSpace(ev api.KeyEvent) bool {
+	return ev.Key == api.KeyRune && ev.Text == " " && ev.Mods == api.ModCtrl
 }
 
 // move changes the selection by n rows, wrapping around the ends when wrap.

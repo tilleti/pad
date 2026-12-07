@@ -87,6 +87,18 @@ func buildKeymap() []Binding {
 	add(api.KeyRune, "]", ctrl, "view.split-right")
 	add(api.KeyRune, "o", alt, "view.focus-next")
 
+	// Language features (P4-19, D-76): the candidates that reached PAD in
+	// Ghostty, VS Code and Terminal.app. Go Forward stays palette-only.
+	// Ctrl+Space is missing in VS Code (completion is automatic anyway); Alt+-
+	// arrives as Alt+en dash in VS Code and Shift+F8 as F16 in Terminal.app,
+	// both folded in internal/term (normalizeKey).
+	add(api.KeyRune, " ", ctrl, "code.complete")
+	add(api.KeyF12, "", 0, "code.definition")
+	add(api.KeyRune, "-", alt, "code.back")
+	add(api.KeyRune, "k", alt, "code.hover")
+	add(api.KeyF8, "", 0, "problems.next")
+	add(api.KeyF8, "", shift, "problems.prev")
+
 	add(api.KeyBackspace, "", 0, "edit.backspace")
 	add(api.KeyDelete, "", 0, "edit.delete")
 	add(api.KeyEnter, "", 0, "edit.newline")
@@ -136,6 +148,8 @@ func chordString(c Chord) string {
 		s += "Shift+"
 	}
 	switch {
+	case c.Key == api.KeyRune && c.Text == " ":
+		return s + "Space"
 	case c.Key == api.KeyRune:
 		return s + strings.ToUpper(c.Text)
 	case c.Key >= api.KeyF1 && c.Key <= api.KeyF12:
