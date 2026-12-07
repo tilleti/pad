@@ -158,7 +158,8 @@ func (ws *Workspace) lspDetach(d *Doc) {
 	ds.ls, ds.inst, ds.uri, ds.mirror, ds.opened = nil, nil, "", "", false
 	ds.dirty = false
 	if len(ds.diag.Items) > 0 || ds.diag.Version != 0 {
-		ds.diag = LSPDiagnostics{}
+		ws.lsp.diagGen++
+		ds.diag = LSPDiagnostics{Gen: ws.lsp.diagGen}
 		ws.lspDiagChanged(d)
 	}
 }
@@ -322,6 +323,9 @@ type LSPDiagnostics struct {
 	// them through the edits made since.
 	Items   []LSPDiagnostic
 	Version uint64
+	// Gen is different for every replacement of a tab's diagnostics (never
+	// reused within a run), so a consumer can tell "new" from "same as before".
+	Gen uint64
 	// Counts by severity.
 	Errors, Warnings, Infos, Hints int
 }
@@ -351,7 +355,8 @@ func (ws *Workspace) lspDiagnostics(ls *lspServer, inst *lspInst, u lsp.Diagnost
 	if d == nil || d.lsp == nil || d.lsp.ls != ls || d.lsp.inst != inst {
 		return
 	}
-	out := LSPDiagnostics{Version: u.Tag, Items: make([]LSPDiagnostic, 0, len(u.Items))}
+	ws.lsp.diagGen++
+	out := LSPDiagnostics{Gen: ws.lsp.diagGen, Version: u.Tag, Items: make([]LSPDiagnostic, 0, len(u.Items))}
 	for _, it := range u.Items {
 		out.Items = append(out.Items, LSPDiagnostic{
 			Start:    buffer.Pos{Line: it.Range.Start.Line, Col: it.Range.Start.Col},

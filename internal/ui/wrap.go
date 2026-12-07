@@ -233,6 +233,7 @@ func (e *Editor) drawWrapped(s api.Screen, y0, w int) {
 		}
 		hl := e.hl.forLine(p.line)
 		e.curSyn = e.syn.forLine(p.line)
+		e.curUnder = e.underFor(p.line, len(line))
 		x := 0
 		it := graphemes.FromString(line[a:b])
 		for it.Next() && x < w {
@@ -243,7 +244,7 @@ func (e *Editor) drawWrapped(s api.Screen, y0, w int) {
 				style = api.StyleReverse
 			}
 			if style == api.StyleDefault {
-				style = e.curSyn.at(off)
+				style = e.curSyn.at(off).WithUnder(e.curUnder.at(off, off+len(cl)))
 			}
 			switch {
 			case cl == "\t":
@@ -257,6 +258,8 @@ func (e *Editor) drawWrapped(s api.Screen, y0, w int) {
 		}
 		if sel.newline && x < w {
 			s.SetCell(x, y0+row, " ", api.StyleReverse)
+		} else if u := e.curUnder.atEnd(len(line)); u != api.UnderNone && last && x < w {
+			s.SetCell(x, y0+row, " ", api.StyleDefault.WithUnder(u))
 		}
 		p, ok = e.nextRow(p)
 	}

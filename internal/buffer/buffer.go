@@ -33,6 +33,8 @@ type Buffer struct {
 	cur Cursor
 
 	version uint64 // bumps on every change, including undo and redo
+	edits   []Edit // the last primitive edits, for EditsSince (editlog.go)
+	logBase uint64 // versions below this are no longer reconstructible from edits
 
 	undo   []*step
 	redo   []*step
@@ -257,16 +259,19 @@ func (b *Buffer) Delete(from, to Pos) {
 	b.record(op{at: from, text: text}, before)
 }
 
-// rawInsert changes storage only (no undo, no cursor, no version).
+// rawInsert changes storage only (no undo, no cursor, no version) and logs the edit.
 func (b *Buffer) rawInsert(at Pos, text string) Pos {
 	b.st.Splice(at, at, strings.Split(text, "\n"))
-	return endOf(at, text)
+	end := endOf(at, text)
+	b.logEdit(at, at, end)
+	return end
 }
 
 // rawDelete changes storage only and returns the removed text.
 func (b *Buffer) rawDelete(from, to Pos) string {
 	text := b.Text(from, to)
 	b.st.Splice(from, to, []string{""})
+	b.logEdit(from, to, from)
 	return text
 }
 

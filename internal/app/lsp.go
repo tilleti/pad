@@ -65,6 +65,7 @@ type lspState struct {
 	servers []*lspServer
 	shown   []*Doc
 	onDiag  func(*Doc) // diagnostics of a tab changed
+	diagGen uint64     // last LSPDiagnostics.Gen handed out
 
 	quit chan struct{}  // closed at shutdown: background work stops posting
 	bg   sync.WaitGroup // background goroutines

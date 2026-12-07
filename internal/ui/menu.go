@@ -46,9 +46,10 @@ var menuPrefix = map[string]string{
 	"Select": "Selection",
 	"View":   "View",
 	"Search": "Search", "Find": "Search", "Go Anywhere": "Search", "Palette": "Search",
-	"LSP":     "Language",
-	"Scratch": "Scratch",
-	"Tab":     "Tabs",
+	"LSP":      "Language",
+	"Problems": "Language",
+	"Scratch":  "Scratch",
+	"Tab":      "Tabs",
 }
 
 // menuOrder lists command IDs in the order they lead their submenu.
@@ -61,6 +62,7 @@ var menuOrder = []string{
 	"palette.go",
 	"scratch.set-label", "scratch.pin", "scratch.set-language", "scratch.delete",
 	"lsp.servers", "lsp.restart", "lsp.toggle",
+	"problems.show", "problems.next", "problems.prev",
 	"tab.new", "tab.close", "tab.next", "tab.prev",
 }
 
