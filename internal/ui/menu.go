@@ -41,7 +41,7 @@ var menuCategories = []string{"File", "Edit", "Selection", "View", "Search", "Sc
 // Pool Folder, which belong under File; the Palette and (later) find and
 // go-anywhere commands are searching, so they go under Search.
 var menuPrefix = map[string]string{
-	"File": "File", "PAD": "File",
+	"File": "File", "PAD": "File", "Settings": "File",
 	"Edit":   "Edit",
 	"Select": "Selection",
 	"View":   "View",
@@ -52,7 +52,7 @@ var menuPrefix = map[string]string{
 
 // menuOrder lists command IDs in the order they lead their submenu.
 var menuOrder = []string{
-	"file.open", "file.save", "file.save-as", "file.autosave", "file.restore-version", "file.revert-opened", "file.reload", "file.keep-mine", "file.delete", "app.reveal-pool", "app.quit",
+	"file.open", "file.save", "file.save-as", "file.autosave", "file.restore-version", "file.revert-opened", "file.reload", "file.keep-mine", "file.delete", "app.reveal-pool", "settings.open", "app.quit",
 	"edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste",
 	"select.all", "select.line",
 	"view.wrap", "view.syntax", "view.mouse", "view.tabs-top", "view.tabs-left", "view.tabs-right",

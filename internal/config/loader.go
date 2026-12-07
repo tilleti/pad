@@ -15,6 +15,7 @@ type Loader struct {
 	cfg        *Config
 	seen       fileStamp
 	notified   string // the unknown-settings list last reported
+	last       Result // what the latest Reload returned
 }
 
 type fileStamp struct {
@@ -46,6 +47,15 @@ type Result struct {
 // for every focus gain). A missing file means the defaults; a broken one keeps
 // the previous settings and reports the error (once: the stat is remembered).
 func (l *Loader) Reload(force bool) Result {
+	res := l.reload(force)
+	l.last = res
+	return res
+}
+
+// Last is what the most recent Reload returned (the zero Result before any).
+func (l *Loader) Last() Result { return l.last }
+
+func (l *Loader) reload(force bool) Result {
 	if l.path == "" {
 		return Result{}
 	}
