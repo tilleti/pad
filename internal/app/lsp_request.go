@@ -353,6 +353,15 @@ func (ws *Workspace) RequestCompletion(d *Doc, pos buffer.Pos, cb func(*LSPCompl
 		})
 }
 
+// LSPCompletionTriggers are the trigger characters of the server d is
+// attached to (nil when none or not attached).
+func (ws *Workspace) LSPCompletionTriggers(d *Doc) []string {
+	if ds := d.lsp; ds != nil && ds.opened && ds.inst != nil && ds.inst.srv != nil {
+		return ds.inst.srv.Capabilities().CompletionTriggers
+	}
+	return nil
+}
+
 func lspDocText(raw json.RawMessage) string {
 	if len(raw) == 0 || string(raw) == "null" {
 		return ""
