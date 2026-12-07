@@ -73,7 +73,7 @@ Scratches live in `~/Library/Application Support/PAD/pool` on macOS (`$XDG_DATA_
 - **Problems** from the language server are underlined as you type; the status line shows `✖2 ⚠5` and the message under the cursor. "Problems: Show" lists them.
 - **Hover** (Alt+K), **go to definition** (F12) with **go back** (Alt+-), and **completion** (a popup after you type, Tab or Enter accepts; Ctrl+Space asks at once). All of it works in scratches too, each scratch being its own one-file project.
 - **Spelling** works with nothing installed (built-in English word list; prose files, scratches, and comments and strings in code). If `harper-ls` is installed, PAD uses it instead for spelling and grammar. A personal dictionary is `dictionary.txt` in the config folder.
-- Languages: Go, Python, TypeScript/JavaScript, HTML, CSS, JSON, YAML, Bash, Markdown, C/C++, Rust, Lua, TOML, and Java and C# (best effort). Go and Python are tested against the real servers in CI; the others have been tried by hand on macOS only.
+- Languages: Go, Python, TypeScript/JavaScript, HTML, CSS, JSON, YAML, Bash, Markdown, C/C++, Rust, Lua, TOML, and Java and C# (best effort). Go and Python are tested against the real servers in CI; the others are checked by hand on macOS (see the checklist in docs/STATUS.md).
 
 ### Language servers
 
