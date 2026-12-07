@@ -92,6 +92,22 @@ func defaultGuidedConfig() guidedConfig {
 	return guidedConfig{Steps: guidedSteps(), Capture: 6 * time.Second, Drain: 1500 * time.Millisecond}
 }
 
+// splitSteps are the Phase 3 key candidates for split panes (P3-9): split
+// right and focus the next pane. Run with -guided -set split.
+func splitSteps() []expect {
+	bs := expect{Label: "Ctrl+\\", Key: tcell.KeyRune, Str: "\\", Mod: tcell.ModCtrl,
+		Hint: "candidate: View: Split Right"}
+	bt := altRune('`')
+	bt.Hint = "candidate: View: Focus Next Pane"
+	o := altRune('o')
+	o.Hint = "candidate: View: Focus Next Pane (Mac: needs Option as Meta)"
+	ab := altRune('\\')
+	ab.Hint = "candidate: View: Split Down"
+	cb := expect{Label: "Ctrl+]", Key: tcell.KeyRune, Str: "]", Mod: tcell.ModCtrl,
+		Hint: "candidate: View: Focus Next Pane"}
+	return []expect{bs, ab, bt, o, cb}
+}
+
 // runGuided walks all steps. It returns early (remaining steps NOT TESTED) when
 // Esc is pressed twice quickly during the drain phase after a capture; the step
 // being tested then is also NOT TESTED. Results always has len(cfg.Steps) rows.

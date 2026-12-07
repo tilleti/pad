@@ -421,6 +421,10 @@ func scopeName(s app.SearchScope) string {
 // on the query row focuses the field.
 func (a *App) fsMouse(ev api.MouseEvent) Action {
 	fs := a.fsrch
+	// The overlay draws in the text rect's own coordinates (fsDraw), so its
+	// hit areas are too: move the event there.
+	ev.X -= a.focusRect().x
+	ev.Y -= a.focusRect().y
 	if fs.rp.mode != fsResults {
 		return a.fsModeMouse(ev)
 	}
@@ -436,7 +440,7 @@ func (a *App) fsMouse(ev api.MouseEvent) Action {
 				return ActionNone
 			}
 		}
-		if ev.Y == headerRows {
+		if ev.Y == 0 {
 			fs.focusList = false
 			return ActionNone
 		}
@@ -513,11 +517,11 @@ func plural(n int, one, many string) string {
 	return many
 }
 
-// fsDraw draws the overlay over the editor, below the tab bar and above the
-// status line.
+// fsDraw draws the overlay over the editor's text area (s is a view of that
+// rect, w and h its size), above the status line.
 func (a *App) fsDraw(s api.Screen, w, h int) {
 	fs := a.fsrch
-	top, bottom := headerRows, h-1 // rows [top, bottom) belong to the overlay
+	top, bottom := 0, h-1 // rows [top, bottom) of the editor area belong to the overlay
 	if fs == nil || bottom-top < 4 || w < 20 {
 		return
 	}

@@ -9,9 +9,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tilleti/pad/internal/buffer"
+	"github.com/tilleti/pad/internal/history"
 	"github.com/tilleti/pad/internal/pool"
 	"github.com/tilleti/pad/internal/state"
 	"github.com/tilleti/pad/internal/store"
@@ -23,6 +25,9 @@ const (
 	AutosaveDelay = 750 * time.Millisecond
 	// AutosaveMax caps the wait while the user keeps typing.
 	AutosaveMax = 5 * time.Second
+	// AutosaveFileMax is the largest real file that autosaves (P3-2); bigger
+	// ones keep recovery copies and Ctrl+S.
+	AutosaveFileMax = 10 << 20
 	// SessionDelay debounces session.json writes for cursor and scroll moves.
 	SessionDelay = time.Second
 )
@@ -58,9 +63,18 @@ type Workspace struct {
 	results  chan func()
 	inflight int
 	sess     sessionState
-	prefs    prefsData    // local preferences, see prefs.go
-	listing  listingState // Ctrl+P lists, see listing.go
-	searches searchLife   // running file searches, see search.go
+
+	layout         *PaneLayout  // pane layout to save in the session (set by the UI)
+	restoredLayout *PaneLayout  // pane layout read from the last session
+	prefs          prefsData    // local preferences, see prefs.go
+	listing        listingState // Ctrl+P lists, see listing.go
+	searches       searchLife   // running file searches, see search.go
+	watch          watchState   // fsnotify + external-change checks, see watch.go
+
+	hist    *history.Store // local history, see history.go
+	histMu  sync.Mutex     // serializes this process's history writers
+	pruneAt time.Time      // when the history caps are next applied
+	pruning bool           // a prune is running
 }
 
 // Start opens the pool, takes the instance lock and builds the workspace: the
@@ -87,6 +101,8 @@ func Start(opt StartOptions) (*Workspace, error) {
 		pool: p, stateDir: sd, lock: lock, first: first, clock: clock,
 		results: make(chan func(), 64),
 	}
+	ws.hist = history.New(filepath.Join(sd, historyDirName), clock.Now)
+	ws.historyPrune() // at startup, off the UI goroutine
 	ws.loadPrefs()
 	if first {
 		ws.restoreSession()
@@ -185,6 +201,7 @@ func (ws *Workspace) loadScratch(id string) (*Doc, error) {
 	d := ws.newDoc(buf, Scratch)
 	d.ID, d.Ext, d.stamp = s.ID, s.Ext, st
 	d.Label, d.Pinned = s.Label, s.Pinned
+	ws.snapshotOpened(d)
 	return d, nil
 }
 
@@ -204,6 +221,7 @@ func (ws *Workspace) loadFile(path string) (*Doc, error) {
 	}
 	d := ws.newDoc(buf, File)
 	d.Path, d.stamp = abs, st
+	ws.snapshotOpened(d)
 	return d, nil
 }
 
@@ -396,6 +414,7 @@ func (ws *Workspace) Save(d *Doc) {
 		return
 	}
 	d.explicit = true
+	ws.Snapshot(d, history.Saved)
 	ws.Tick()
 }
 
@@ -472,6 +491,7 @@ func (ws *Workspace) SaveAsOverwrite(d *Doc, dest string, asked store.Stamp) err
 func (ws *Workspace) saveAs(d *Doc, abs string, replace *store.Stamp) error {
 	ws.waitDoc(d)
 	data := d.Buf.Bytes()
+	oldID, wasScratch := d.ID, d.Kind == Scratch
 	var (
 		st  store.Stamp
 		err error
@@ -521,6 +541,11 @@ func (ws *Workspace) saveAs(d *Doc, abs string, replace *store.Stamp) error {
 	d.persisted = d.seen
 	d.hasRecovery = false
 	removeRecovery(ws.stateDir, abs) // a stale copy for a file we just wrote
+	if wasScratch {
+		ws.promoteHistory(d, oldID, data, d.seen)
+	} else {
+		ws.snapshotData(d, data, d.seen, history.Saved)
+	}
 	ws.setStatus("Saved as %s", abs)
 	return nil
 }
@@ -672,10 +697,23 @@ func (ws *Workspace) pending(d *Doc) bool {
 			return true
 		}
 		if d.Buf.Dirty() {
-			return v != d.persisted
+			// An autosaving file is pending until the file itself is
+			// written; otherwise the recovery copy for this version is
+			// enough.
+			return ws.autosaves(d) || v != d.persisted
 		}
 		return d.hasRecovery // clean again: drop the recovery copy
 	}
+}
+
+// autosaves reports whether real file d is written by autosave right now
+// (P3-2). Not autosaved, so they keep recovery copies: read-only buffers,
+// files over 10 MiB, a buffer marked [changed on disk] (the user decides with
+// Reload or Keep Mine), and a file deleted behind our back. Scratches always
+// autosave and never come here.
+func (ws *Workspace) autosaves(d *Doc) bool {
+	return d.Kind == File && ws.AutosaveFiles() && d.Path != "" &&
+		!d.Buf.ReadOnly() && !d.changed && !d.missing && d.stamp.Size <= AutosaveFileMax
 }
 
 // deadline is when d's next background write is due.
@@ -704,6 +742,14 @@ func (ws *Workspace) NextDeadline() (t time.Time, ok bool) {
 			t, ok = dl, true
 		}
 	}
+	for _, d := range ws.docs {
+		if dl, has := ws.historyDeadline(d); has && (!ok || dl.Before(t)) {
+			t, ok = dl, true
+		}
+	}
+	if !ws.pruning && (!ok || ws.pruneAt.Before(t)) {
+		t, ok = ws.pruneAt, true
+	}
 	if dl, has := ws.sessionDeadline(now); has && (!ok || dl.Before(t)) {
 		t, ok = dl, true
 	}
@@ -713,11 +759,20 @@ func (ws *Workspace) NextDeadline() (t time.Time, ok bool) {
 // Tick starts every background write that is due. It never blocks on disk.
 func (ws *Workspace) Tick() {
 	ws.Observe()
+	ws.syncWatches()
 	now := ws.clock.Now()
 	for _, d := range ws.docs {
 		if dl, ok := ws.deadline(d, now); ok && !dl.After(now) {
 			ws.launch(&d.inflight, ws.taskFor(d))
 		}
+	}
+	for _, d := range ws.docs {
+		if dl, ok := ws.historyDeadline(d); ok && !dl.After(now) {
+			ws.Snapshot(d, history.Idle)
+		}
+	}
+	if !ws.pruning && !ws.pruneAt.After(now) {
+		ws.historyPrune()
 	}
 	if dl, ok := ws.sessionDeadline(now); ok && !dl.After(now) {
 		ws.launch(&ws.sess.inflight, ws.sessionTask())
@@ -727,6 +782,12 @@ func (ws *Workspace) Tick() {
 // Results delivers the outcomes of background writes: the event loop receives
 // a func and calls it on its own goroutine.
 func (ws *Workspace) Results() <-chan func() { return ws.results }
+
+// Post queues f to run on the event loop's goroutine, like the outcome of a
+// background write (the loop redraws after it). Call it from other
+// goroutines only (a timer, a worker): it blocks while the queue is full, so
+// calling it from the loop itself could deadlock.
+func (ws *Workspace) Post(f func()) { ws.results <- f }
 
 // launch runs t on a new goroutine. busy is set until its outcome is applied.
 func (ws *Workspace) launch(busy *bool, t task) {
@@ -787,6 +848,7 @@ func (ws *Workspace) Flush() {
 
 // Shutdown flushes and releases the instance lock.
 func (ws *Workspace) Shutdown() error {
+	ws.stopWatching()
 	ws.Flush()
 	return ws.lock.Release()
 }
@@ -804,7 +866,9 @@ func (ws *Workspace) taskFor(d *Doc) task {
 	}
 	switch {
 	case explicit:
-		return ws.fileSaveTask(d, restore)
+		return ws.fileSaveTask(d, restore, true)
+	case d.Buf.Dirty() && ws.autosaves(d):
+		return ws.fileSaveTask(d, false, false)
 	case d.Buf.Dirty():
 		return ws.recoveryWriteTask(d)
 	}
@@ -861,18 +925,20 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 				d.missing = false
 				if explicit {
 					ws.setStatus("Saved")
+					ws.snapshotData(d, data, ver, history.Saved) // it had no ID when Save was pressed
 				}
 			case res.Missing:
 				d.missing = true
 				ws.setStatus("Scratch file was deleted elsewhere — Ctrl+S to re-save")
 			case res.Conflict && moveOK:
 				d.ID, d.Pinned, d.stamp, d.persisted, d.missing, d.halted = moved.ID, false, movedStamp, ver, false, false
+				d.changed, d.watchPath = false, ""
 				ws.setStatus("Changed elsewhere: your text continues in a new scratch; the other version is kept")
 			case res.Conflict:
 				d.halted, d.persisted = true, ver
 				ws.setStatus("Changed elsewhere: your text is in %s; autosave stopped for this tab", filepath.Base(res.ConflictPath))
 			default:
-				d.stamp, d.persisted, d.missing = res.Stamp, ver, false
+				d.stamp, d.persisted, d.missing, d.changed = res.Stamp, ver, false, false
 				if explicit {
 					ws.setStatus("Saved")
 				}
@@ -881,7 +947,10 @@ func (ws *Workspace) scratchTask(d *Doc, explicit, restore bool) task {
 	}
 }
 
-func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
+// fileSaveTask writes real file d. explicit is Ctrl+S (it reports "Saved");
+// otherwise it is an autosave, which is silent on success and takes no
+// "saved" history snapshot (idle snapshots cover autosaves, P3-4).
+func (ws *Workspace) fileSaveTask(d *Doc, restore, explicit bool) task {
 	data, ver := d.Buf.Bytes(), d.Buf.Version()
 	path, last, sd := d.Path, d.stamp, ws.stateDir
 	return func() func() {
@@ -905,25 +974,30 @@ func (ws *Workspace) fileSaveTask(d *Doc, restore bool) task {
 			switch {
 			case err != nil:
 				ws.setStatus("Save failed: %v", err)
+				if !explicit {
+					ws.retryLater(d)
+				}
 			case res.Missing:
 				d.missing = true
 				ws.setStatus("File was deleted elsewhere — Ctrl+S to re-save")
 			case res.Conflict:
 				// The tab moves to the conflict copy; the original is never
 				// written by us again.
-				d.Path, d.stamp, d.missing = res.ConflictPath, res.Stamp, false
+				d.Path, d.stamp, d.missing, d.changed = res.ConflictPath, res.Stamp, false, false
 				d.persisted, d.hasRecovery = ver, false
 				if d.Buf.Version() == ver {
 					d.Buf.MarkSaved()
 				}
 				ws.setStatus("Changed elsewhere: saved your version as %s; the original file is untouched", filepath.Base(res.ConflictPath))
 			default:
-				d.stamp, d.missing = res.Stamp, false
+				d.stamp, d.missing, d.changed = res.Stamp, false, false
 				d.persisted, d.hasRecovery = ver, false
 				if d.Buf.Version() == ver {
 					d.Buf.MarkSaved()
 				}
-				ws.setStatus("Saved %s", filepath.Base(path))
+				if explicit {
+					ws.setStatus("Saved %s", filepath.Base(path))
+				}
 			}
 		}
 	}

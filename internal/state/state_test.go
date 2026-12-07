@@ -40,6 +40,39 @@ func TestResolvePrecedence(t *testing.T) {
 	}
 }
 
+// The pool is Custom (non-default) when --pool or PAD_POOL chose it, and the
+// label is its folder name; the platform default is neither (P3-12).
+func TestPoolCustomAndLabel(t *testing.T) {
+	tmp := t.TempDir()
+	flagPool := filepath.Join(tmp, "work-pool")
+	envPool := filepath.Join(tmp, "env-pool")
+	env := map[string]string{"PAD_STATE": filepath.Join(tmp, "st")}
+
+	withFlag, err := Resolve(envOf(env), runtime.GOOS, tmp, flagPool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !withFlag.Custom || withFlag.PoolLabel() != "work-pool" {
+		t.Errorf("--pool: Custom=%v label=%q, want true and work-pool", withFlag.Custom, withFlag.PoolLabel())
+	}
+
+	withEnv, err := Resolve(envOf(map[string]string{"PAD_POOL": envPool, "PAD_STATE": env["PAD_STATE"]}), runtime.GOOS, tmp, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !withEnv.Custom || withEnv.PoolLabel() != "env-pool" {
+		t.Errorf("PAD_POOL: Custom=%v label=%q, want true and env-pool", withEnv.Custom, withEnv.PoolLabel())
+	}
+
+	def, err := Resolve(envOf(map[string]string{"PAD_STATE": env["PAD_STATE"], "XDG_DATA_HOME": filepath.Join(tmp, "xdg")}), "linux", tmp, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if def.Custom || def.PoolLabel() != "" {
+		t.Errorf("default pool: Custom=%v label=%q, want false and empty", def.Custom, def.PoolLabel())
+	}
+}
+
 func TestResolveDefaults(t *testing.T) {
 	home := t.TempDir()
 	j := filepath.Join

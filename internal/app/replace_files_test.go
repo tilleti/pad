@@ -225,7 +225,7 @@ func TestReplaceFilesWritesClosedScratchThroughThePool(t *testing.T) {
 }
 
 func TestReplaceFilesEditsOpenTabsAsOneUndoStep(t *testing.T) {
-	e := newEnv(t)
+	e := newManualEnv(t)
 	ws := e.start()
 	path := e.writeFile("a.txt", "foo 1\nfoo 2\nfoo 3\n")
 	d, err := ws.OpenFile(path)

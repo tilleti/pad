@@ -33,9 +33,14 @@ var checklist = []string{
 	"Esc twice quickly = quit",
 }
 
+// stepSet is the -set flag (throwaway spike code: a package variable is fine).
+var stepSet = "all"
+
 func main() {
 	guided := flag.Bool("guided", false, "walk through a fixed key checklist and write a markdown results table")
+	set := flag.String("set", "all", "guided key set: all, or split (Phase 3 split-pane key candidates)")
 	flag.Parse()
+	stepSet = *set
 	screen, err := tcell.NewScreen()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "NewScreen:", err)
@@ -140,6 +145,9 @@ func main() {
 func runGuidedMode(screen tcell.Screen) string {
 	prog := os.Getenv("TERM_PROGRAM")
 	cfg := defaultGuidedConfig()
+	if stepSet == "split" {
+		cfg.Steps = splitSteps()
+	}
 	cfg.Header = "PAD key-input guided mode. Terminal: " + prog + " TERM=" + os.Getenv("TERM")
 	results := runGuided(screen, cfg)
 	name := prog

@@ -124,7 +124,7 @@ func deletedCopies(t *testing.T, ws *Workspace) map[string]string {
 }
 
 func TestDeleteFileKeepsCopyThenRemoves(t *testing.T) {
-	e := newEnv(t)
+	e := newManualEnv(t)
 	p := e.writeFile("n.txt", "a\r\nb")
 	ws := e.start(p)
 	d := ws.ActiveDoc()

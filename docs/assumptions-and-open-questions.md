@@ -196,7 +196,7 @@ Implementation choices inside D-38/D-39 that the owner may want to change:
 9. Summary: "Changed 7 files (31 replacements). Skipped 2 changed since the search: a.md, b.txt. Failed 0." Skips for other reasons (conflict copy, read-only, nothing to change) are counted separately ("Also skipped N (reasons)"). Below it, one line per file with its outcome. A failure after the atomic rename (only the final directory sync) is reported as failed although the new text is in place. Esc returns to the results, marked "results are from before the replace; Enter to search again", with the query field focused so Enter searches again; the summary sentence is also left in the status line.
 10. Crash test: `TestReplaceCrashRecovery` (cmd/pad) runs a child that applies a replacement to 90 folder files and 30 scratches and is killed at a random moment (about 10 s on a laptop). It is skipped under `-short`.
 
-## Vertical tabs: feasibility and proposal (2026-12-05; confirmed as D-66 with a left/right choice)
+## Vertical tabs: feasibility and proposal (2026-12-05; confirmed as D-66 with a left/right choice; look revised as D-71)
 
 Owner request after dogfooding Phase 2. D-45 left vertical tabs as a possible Phase 5 option.
 
@@ -216,3 +216,114 @@ Owner request after dogfooding Phase 2. D-45 left vertical tabs as a possible Ph
 5. Later, if wanted: group rows under `#label` headings (pairs well with labels, D-60), and a drag-to-resize edge.
 
 **Recommended timing:** not in Phase 2 (feature-complete and dogfooded; adding layout work now reopens it). Do it in Phase 3, right after split panes: both need "editor in a rectangle", and designing split panes with a sidebar in mind avoids doing that refactor twice. Confirmed by the owner (D-66).
+
+## Syntax highlighting: behavior chosen in Phase 3 work item 5 (not yet confirmed)
+
+- **Lexer choice**: Chroma's own filename matching on `file<ext>` (so `.go`, `.py`, `.ts`, `.tsx`, `.json`, `.yaml`, `.md`, `.sh`, `.c`, `.h`, and the rest of Chroma's list). Chroma's "plaintext"/fallback lexer counts as none. Extensions with no lexer, and scratches without an extension, stay plain. Content sniffing (shebang lines) is not used.
+- **Classes and colours**: keyword (magenta, ANSI 5), string (green), comment (grey, ANSI 8), number (yellow, ANSI 3), type and builtin (cyan, ANSI 6), punctuation and operators (dim). Chroma's preprocessor tokens (`#include`) count as keywords, markdown headings as keywords, and tag names (JSON/YAML keys, HTML tags) and decorators as type. Names, functions and variables stay plain. Grey comments can be hard to read on a few terminal schemes; a theme (Phase 5) is the fix.
+- **Precedence in drawing**: find match, then selection, then syntax colour.
+- **Debounce**: a fixed 30 ms after the first edit that follows a result (not restarted by each key, so a long typing burst still refreshes colours every ~30 ms plus lexing time). A tab's first look at its text starts at once, without the wait.
+- **Only one worker per tab**: edits during a lexing run wait for it to finish, then a new run starts (30 ms later).
+- **First edited line** is found by comparing the buffer's lines with the lines the result was computed from (unchanged lines share the same string, so the check is fast), not by hooks in the buffer. Colours for a line after an edit that changes a multi-line construct (a comment opened above) therefore show only after the new result arrives, up to ~one lexing run.
+- **Limits**: over 2 MiB: nothing highlighted. A line over 4 000 bytes is fed to the lexer as an empty line and gets no colours; lines around it are still lexed.
+- **Whole-text lexing**: the text is always lexed in one pass on one worker, so multi-line constructs are always coloured right. Chroma does about 1.3 MB/s, so 1 MiB takes 0.6-1.0 s depending on how token-dense the code is (target: under 1 s, D-69); the UI never waits for it.
+- **Toggle**: "View: Toggle Syntax Highlighting" is per tab, on by default, and not saved in the session (a restart turns it on again), like the word wrap toggle's per-tab status.
+- **Colours need terminals with ANSI colour**: no fallback for monochrome terminals.
+
+## Local history: behavior chosen in Phase 3 work item 2 (not yet confirmed)
+
+The store is `internal/history`; the triggers are in `internal/app/history.go`. P3-3, P3-4 and P3-5 (D-68) are implemented as written; these are the details the spec left open.
+
+1. **Where the reason lives.** The first line of every `.snap` file is a header `pad-snapshot 1 reason=<reason>`; the text follows byte for byte. Reasons: `opened`, `idle`, `saved`, `promoted`, `before-reload`, `before-restore`, `before-replace`. The file name stays exactly `<unix-ns>-<4 chars>.snap`. Files without the header (hand-made) still list and read, with no reason.
+2. **Dedupe** compares only with the newest snapshot of the key (going back to an older text is stored again). Empty text is not stored as an `opened` snapshot.
+3. **Idle rule.** An idle snapshot is taken 30 s after the last edit, and at most 2 min after the previous *idle* snapshot of that tab (an opened/saved snapshot does not delay it). A tab restored from a recovery copy counts as edited only from its next edit.
+4. **Scratches with no ID yet** (never written) have no history key, so nothing is stored for them until autosave gives them an ID; their first explicit save stores a `saved` snapshot once the ID exists. A before-replace or before-reload on such a tab stores nothing.
+5. **Read-only buffers** (invalid UTF-8) are never snapshotted.
+6. **Snapshots are best effort.** A failed history write is not reported to the user (the text is still in the buffer and on disk). All history disk work runs on worker goroutines; snapshot times are taken on the UI goroutine, so names follow the order of events.
+7. **Save As** of a scratch renames its history folder to the new file key (merging into an existing folder for that path) and then adds a `promoted` snapshot. Save As of a file tab stores a `saved` snapshot under the new path's key; the old path keeps its history.
+8. **Retention.** Age is judged from the time in the file name, not the file's mtime. The pool cap measures bytes on disk (header included). A key whose last snapshot is pruned loses its folder and `meta.json`. Pruning runs once at startup and then every hour of the workspace clock, and its next run is part of `Workspace.NextDeadline`, so an idle editor wakes once an hour.
+9. **Not done here:** (the Restore Previous Version UI and the before-restore call are done: see "Restore previous version" below) the calls to `Snapshot` before reload and before restore (they belong to the file-watching and restore work items).
+
+## Watching open files: behavior chosen in Phase 3 work item 1 (not yet confirmed)
+
+Choices the P3-1 and P3-13 rows left open. Code: `internal/app/watch.go`.
+
+1. fsnotify watches the folder of every open real file and the pool folder (or label folder) of every open scratch that has a file. The set follows the tabs (checked after every event, recomputed only when a path or label changes). Watching starts only when `Workspace.StartWatching` is called (`cmd/pad` does); tests and tools that never call it get no watcher goroutine, only the focus-gain and save-time checks. If fsnotify cannot start (for example no inotify instances left), PAD carries on without the hint.
+2. Any event in a watched folder triggers a check of all open tabs, after a 30 ms pause that merges a burst (temp file, rename, chmod). The check is one stat per tab; a content hash is only read when mtime or size differ (`store.Check`). Our own saves cause events too: a check is skipped for a tab with a write running, and an answer is dropped if the tab was written or re-read meanwhile, so our own save is never mistaken for an outside change.
+3. "Clean" means: for a real file, the buffer is not dirty; for a scratch, its latest edit has been autosaved. A scratch edited within the last 750 ms is therefore "dirty": an outside change flags it, and the autosave then takes the existing conflict path (our text continues in a new scratch, the other version is kept).
+4. A silent reload replaces the whole text in one `ReplaceRanges` call, restores the cursor to the same line and column (clamped to the new text), leaves scroll alone (the editor clamps it) and marks the buffer saved, so Ctrl+Z restores the old text and makes the buffer dirty again. The line ending style stays the one detected when the tab was opened. A file that is no longer valid UTF-8, or a read-only buffer, is not reloaded: it is flagged `[changed on disk]` instead. No status message is shown for a silent reload.
+5. While a buffer is flagged, its recorded stamp stays the old one on purpose, so the next save sees the mismatch and writes the conflict copy (invariant 3). The flag clears when a save lands, when the tab is reloaded, or when a later check finds the buffer clean again (then it reloads). The "check before every save" of the spec is the conflict check inside `store.SafeWrite` / `Pool.Save`, which happens atomically with the write and so is stricter than a separate check before it.
+6. A deleted file or scratch sets `[deleted on disk]` at once (before, only a save noticed). Checks skip tabs already known missing; Ctrl+S (with the "(y/N)" for scratches) re-creates as before, and nothing is written for a file that reappears by itself.
+7. "File: Reload from Disk" runs synchronously (one file read), drops unsaved edits for the disk version as one undo step and says so in the status line. Local history does not exist yet, so Ctrl+Z is the only safety net until P3-4 adds the snapshot (marked with `TODO(P3-4)`). "File: Keep Mine as Conflict Copy" is `Save`: it writes a conflict copy if the file changed, and is an ordinary save if it did not. Both are in the palette and the `≡` File menu, with no key.
+8. Two instances (P3-13) need nothing more: each Workspace watches its own tabs. Tested in one process with two Workspaces on one pool (`TestTwoInstancesSameScratch`).
+9. A change with the same size and the same mtime is invisible to `store.Check` (it trusts them without reading); external writers that preserve both are not detected. This is the same rule saves use.
+
+## Editor in a rectangle: choices in Phase 3 work item 6 (not yet confirmed)
+
+1. `rect{x, y, w, h}` and `layout{tabs, text}` live in `internal/ui/layout.go`; `App.Draw` computes the layout once per frame (`computeLayout`) and everything reads `App.lay`. The editor rect includes the editor's status line; the find bar and search overlays sit inside it.
+2. Drawing code is not rewritten to add an x offset. A `subScreen` view (`view(s, r)`) shifts coordinates by the rect's corner and clips to it (a wide character that would spill past the right edge is dropped). The editor, find bar, search overlays and tab bar draw in their own rect's coordinates; hit areas that code records (the search overlay's) are therefore rect-local, and mouse events are translated into them.
+3. Mouse mapping uses the editor's rect (`Editor.rect`): clicks outside it are not text clicks; dragging left of it selects to the line start.
+4. Tab hits are `{x0, x1, y, i}` in screen coordinates, and the ≡ button is `App.menuBtn` (a rect), so a vertical list can record one hit per row with the same x0/x1. `App.menuX0` is kept as the button's column for existing tests.
+5. The palette, picker, prompt and ≡ menu stay screen-centred/right-aligned; the menu drops below the tab bar's last row.
+6. Tests set a different layout with the unexported `App.layoutHook`; no setting or command exists.
+
+## Split panes: behavior chosen in Phase 3 work item 7 (not yet confirmed)
+
+P3-8 is implemented as written (palette and `≡` View menu only; keys are P3-9). Code: `internal/ui/panes.go`. The details the spec left open:
+
+1. **Model.** A binary tree of panes; a leaf shows one document through its own `Editor` (one per pane and document, so going back to a tab in a pane finds its scroll and find state). The Workspace stays the authority for tabs: its active tab is the focused pane's tab, and `App.syncPanes` (run after every event and before drawing) copies the Workspace's active tab into the focused pane. Every way of choosing a tab therefore shows it in the focused pane without knowing about panes.
+2. **Sizes.** "Equal" means equal shares along a direction: three panes split side by side get a third each, not 1/4, 1/4, 1/2. A split across the other direction does not change the width. Left/right gets a one-cell `│` divider; the left pane takes the rounded-down half. A pane's height includes its status line, and the 5-row minimum counts it.
+3. **Refusing a split.** The new layout is computed first; if any pane would be under 20 columns or 5 rows the split is undone and the status line says "Not enough room to split". A terminal that has shrunk below what the tree needs is clipped (zero-size panes are skipped), never an error. Panes are not merged or closed automatically.
+4. **Per-pane cursor.** The cursor lives in the buffer, so two panes on one buffer cannot both use it. The buffer holds the focused pane's cursor; an unfocused pane keeps its own in its `Editor` and the buffer shows it only while that pane is drawn (`Buffer.SwapCursor`, which does not end the undo group). Edits made in the other pane do not move a parked cursor (it is only clamped), so it can end up in a slightly different place relative to the text.
+5. **Status lines.** The focused pane's status line is the grey block style (as inactive tabs); unfocused panes use the dim style. With a single pane nothing changes. The transient status message (`Status`) shows only in the focused pane's line; lasting flags (`[read-only]`) show in each.
+6. **Focus.** Closing a pane moves focus to the first pane of the neighbouring subtree. Focus Next/Previous cycle in tree order (left to right, top to bottom) and wrap. A click on any cell of a pane (text, status line) focuses it; the click then also acts as a normal click if it is in the text. The wheel scrolls the pane under the pointer without moving focus. Moving focus closes an open find bar (it belongs to one pane's editor); the palette, picker, prompts and menu stay screen-level.
+7. **Closing a tab** that several panes show: each of them switches to the tab that becomes active, as one pane does today. A pane whose tab was closed from elsewhere (middle-click on a tab bar entry) does the same.
+8. **Session.** `session.json` gets an optional `layout` tree: splits (`right` or `down`) with two children, panes naming their tab as the session does (scratch ID or file path), and a focus flag. It is omitted for a single pane, so old files restore as one pane and old builds ignore it. A tab that is gone (or a scratch never written) shows the active tab. The focused pane's tab is the session's active tab, and a file named on the command line replaces the focused pane's tab. A layout change is written at once, like a tab-set change.
+9. **Not done here:** resizing panes, moving a tab to another pane by drag, per-pane tab lists (there is one list), per-pane word-wrap defaults beyond the existing per-editor toggle.
+
+## Restore previous version: behavior chosen in Phase 3 work item 4 (not yet confirmed)
+
+P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.go`, `internal/app/linediff.go`); these are the details the spec leaves open.
+
+1. **Commands.** "File: Restore Previous Version…" (`file.restore-version`) and "File: Revert to Opened Version" (`file.revert-opened`), in the palette and the `≡` File menu, no key. A never-written scratch, a read-only buffer and a file with no snapshots give a status message and no overlay. Revert says so when there is no `opened` snapshot, and when the text already equals it.
+2. **List.** One row per snapshot, newest first: age (same formatter as go-anywhere: `now`, `5m`, `2h`, `3d`, `4w`, `1y`), the reason in words (`before reload`), size, and `+added −removed`. Counts are what restoring *would do*: added lines are in the version but not in the current text, removed lines are in the current text only. `same` when the lines are equal.
+3. **Filter** is a case-insensitive substring match on the age text *and* the reason words ("2h", "saved", "idle"). The selection stays on the same snapshot when it still matches.
+4. **Counts fill in after.** The list opens at once (it reads only the snapshot headers); line counts are computed on worker goroutines in batches of 10 snapshots and delivered through the workspace results channel (`…` until then). The diff is exact (Myers, after cutting the common start and end) up to 3 000 differing lines; beyond that the count is an estimate (lines counted without order) shown with a `~`.
+5. **Preview** shows only the first difference, not the whole diff: two lines of context, then the differing stretch (`-` lines of the current text, `+` lines of the version), as many as fit, then "… N more changed lines". It is computed from the line where the texts first differ to where they start to agree again at the end.
+6. **Restore.** Takes a `before-restore` snapshot of the current text (skipped by the store when it equals the newest snapshot), then replaces the whole text with one `ReplaceRanges` (one undo step); the cursor goes to the first changed line. Restoring text identical to the current text does nothing and says so. The buffer is then simply edited, so autosave and the normal save rules apply.
+7. **Mouse.** Click selects, a second click on the same row within 400 ms restores, the wheel moves the selection (the preview follows). Clicks elsewhere are ignored; Esc closes.
+8. **Snapshots in flight.** Opening the list first waits for pending history writes (`Drain`), so a snapshot taken a moment ago is listed. The text compared against is the buffer as it was when the overlay opened (the overlay is modal).
+9. **Size.** The overlay draws nothing in a text area under 5 rows or 20 columns.
+
+## Real-file autosave: behavior chosen in Phase 3 work item 3 (not yet confirmed)
+
+1. The setting is `files_autosave_off` in the pool's `prefs.json` (machine-local, per pool, absent = on). It is read at startup; the palette and ≡ File menu command is "File: Toggle Autosave for Files" (`file.autosave`).
+2. A file autosaves when: the setting is on, it is not read-only, its last known size is at most 10 MiB, it is not `[changed on disk]` and not `[deleted on disk]`. Otherwise it keeps the Phase 2 recovery copy (D-40). The size test uses the size recorded at last read or write, not the live buffer size.
+3. A file tab that moved to a conflict copy after a conflict (the tab then points at the conflict file) autosaves into that copy like any other file: the conflict copy is ours, and the original is never written again.
+4. Autosave and recovery copies never run for the same version: a dirty autosavable file is written to the file itself at the usual debounce (750 ms / 5 s, tab switch, focus loss, close, quit), and that write removes the recovery copy. A crash before the autosave therefore loses at most what the recovery copy debounce already allowed (the same 750 ms / 5 s windows). Files that are not autosaved, and every file while the setting is off, get recovery copies exactly as before.
+5. Turning the setting on while a file is dirty autosaves it at once (its recovery copy is removed after the write); turning it off sends dirty files back to recovery copies at the next tick.
+6. A recovered buffer (D-40) in a pool with autosave on is written back to its file at the first tick after startup, through the usual conflict check (the recovery copy keeps the stamp of the file the text was based on, so a file changed meanwhile gets a conflict copy, not an overwrite).
+7. A failed autosave (folder gone, disk full) leaves the dot, shows "Save failed", and retries after the usual debounce instead of in a loop.
+8. Autosaves are silent on success and take no `saved` history snapshot; only Ctrl+S does. Idle snapshots (P3-4) cover autosaved text.
+9. Status line: while the setting is off, every file tab shows `[autosave off]` as a lasting flag (like `[read-only]`), so the reason a dot stays on is visible. Scratch tabs never show it.
+
+## Pool indicator: behavior chosen in Phase 3 work item 9 (not yet confirmed)
+
+1. "Non-default" means the pool was named by `--pool` or `PAD_POOL` (a non-empty value). The platform default never shows the marker, even if a flag points at that same folder. The flag is kept as `Dirs.Custom` in `internal/state`; it is not inferred by comparing paths.
+2. The name is the pool folder's base name (`~/work-pool` gives `work-pool`). Two pools with the same folder name in different places look the same; the full path is not shown (the title would be too long for a tab).
+3. The title is `PAD — <focused tab title>`, plus ` · <pool name>` when non-default. The focused tab's title is the same text the tab bar shows (file name, or a scratch's first line).
+4. The title is sent to the terminal only when its text changes, so idle frames send nothing. Terminals that ignore title escape sequences show no title; nothing else depends on it.
+5. The status line marker `[<pool name>]` appears only in the focused pane, after the lasting flags (`[read-only]`, `[changed on disk]`, `[autosave off]`) and before the transient message. Unfocused panes have no marker.
+6. Named pools in a config file are not built: they wait for the settings-file decision (open question 8).
+
+## Vertical tabs: behavior chosen in Phase 3 work item 8 (not yet confirmed)
+
+1. The setting is `tabs_pos` (`left` or `right`; absent = top) in the pool's `prefs.json`, machine-local and read at startup. Commands: "View: Tabs on Top", "View: Tabs on Left", "View: Tabs on Right" (`view.tabs-top`, `view.tabs-left`, `view.tabs-right`), also at the head of the ≡ View menu after Toggle Mouse. A change applies at once in this instance; another instance picks it up at its next start (P3-13).
+2. The strip is 25 columns: a 24-cell list plus the one-cell rule `│` against the text (the text area is the rest of the screen, full height). The terminal needs at least 60 columns; narrower, the top bar is drawn and the saved setting stays.
+3. Row 0 of the list holds the ≡ button (a grey block with `≡`, three cells wide at the list's edge); tabs start on row 1, one per row: a blank cell, `▪ ` for a pinned tab, the title cut with `…`, the unsaved dot `•` at the right end, a blank cell.
+4. Styles reuse the top bar's: the active tab is bold on the normal background and the rule beside it is blank (open towards the text); other tabs are grey blocks. A tab shown in a pane that does not have the focus is dim (no grey block, no bold). Tabs in no pane stay grey.
+5. Scrolling: the list scrolls only to bring the active tab into view when the active tab, the tab count or the list height changes. The wheel over the strip scrolls it by 3 rows without changing the active tab and the position stays until one of those changes. `▲` / `▼` in the rule column (first and last tab row) show that tabs are hidden above or below. Wheel over the text still scrolls the text.
+6. The ≡ menu opens level with the button's row (row 0), beside the strip: left tabs: the dropdown starts right after the rule and submenus open to its right; right tabs: the dropdown ends at the rule and submenus open to its left. With tabs on top it is unchanged.
+7. While a prompt (Save As, Set Label…) is open with side tabs, it replaces the text area's bottom row only, so the list stays whole. Other overlays (palette, pickers) still span the whole screen.
+8. Switching to or from side tabs re-places the panes at once; if the new text area is too narrow for the panes, the existing minimum-size rules apply as for a resize.
+9. Switching sets a status message ("Tabs on left"), adding "(the top bar is used below 60 columns)" when the terminal is narrower.

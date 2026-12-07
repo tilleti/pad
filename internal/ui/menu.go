@@ -6,6 +6,7 @@ import (
 
 	"github.com/clipperhouse/displaywidth"
 
+	"github.com/tilleti/pad/internal/app"
 	"github.com/tilleti/pad/internal/term/api"
 )
 
@@ -51,10 +52,11 @@ var menuPrefix = map[string]string{
 
 // menuOrder lists command IDs in the order they lead their submenu.
 var menuOrder = []string{
-	"file.open", "file.save", "file.save-as", "file.delete", "app.reveal-pool", "app.quit",
+	"file.open", "file.save", "file.save-as", "file.autosave", "file.restore-version", "file.revert-opened", "file.reload", "file.keep-mine", "file.delete", "app.reveal-pool", "app.quit",
 	"edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste",
 	"select.all", "select.line",
-	"view.wrap", "view.mouse",
+	"view.wrap", "view.syntax", "view.mouse", "view.tabs-top", "view.tabs-left", "view.tabs-right",
+	"view.split-right", "view.split-down", "view.close-pane", "view.focus-next", "view.focus-prev",
 	"palette.go",
 	"scratch.set-label", "scratch.pin", "scratch.set-language", "scratch.delete",
 	"tab.new", "tab.close", "tab.next", "tab.prev",
@@ -379,14 +381,19 @@ func textW(s string) int { return displaywidth.String(s) }
 
 // draw lays out and renders the dropdown with its top border on row y0, at
 // the right edge, and the open submenu to its left.
-func (m *menu) draw(s api.Screen, y0 int) {
+func (m *menu) draw(s api.Screen, y0 int, side string, edge int) {
 	w, h := s.Size()
 	lw := 0
 	for _, e := range m.topL.entries {
 		lw = max(lw, textW(e.label))
 	}
 	m.topL.w = lw + 6 // border, pad, label, gap, "›", pad, border
-	m.topL.x = w - m.topL.w
+	// The dropdown hangs from the screen's right edge (tabs on top), from the
+	// right of a left side list, or ends at the left of a right one.
+	m.topL.x = edge - m.topL.w
+	if side == app.TabsLeft {
+		m.topL.x = edge
+	}
 	m.topL.y = y0
 	m.topL.rows = max(1, min(len(m.topL.entries), h-y0-2))
 	m.topL.clamp()
@@ -409,8 +416,13 @@ func (m *menu) draw(s api.Screen, y0 int) {
 		}
 		iw = max(iw, cw)
 	}
-	m.subL.w = min(max(iw+4, 14), m.topL.x) // border and a space of padding each side
-	m.subL.x = m.topL.x - m.subL.w
+	if side == app.TabsLeft { // submenus open to the right of the dropdown
+		m.subL.w = min(max(iw+4, 14), w-m.topL.x-m.topL.w)
+		m.subL.x = m.topL.x + m.topL.w
+	} else {
+		m.subL.w = min(max(iw+4, 14), m.topL.x) // border and a space of padding each side
+		m.subL.x = m.topL.x - m.subL.w
+	}
 	// Level with its category, shifted up when it would run off the bottom.
 	y := m.topL.y + 1 + m.subCat - m.topL.top
 	rows := min(len(m.subL.entries), h-y0-2)
@@ -518,6 +530,19 @@ func (a *App) openMenu() {
 		return
 	}
 	a.menu = newMenu(buildMenu(listCommands(), quietCommand, KeyHint))
+}
+
+// drawMenu draws the open menu next to the ≡ button: under the top bar's
+// rule, or level with the side list's first row.
+func (a *App) drawMenu(s api.Screen) {
+	switch a.lay.side {
+	case app.TabsLeft:
+		a.menu.draw(s, 0, app.TabsLeft, a.lay.tabs.x+a.lay.tabs.w)
+	case app.TabsRight:
+		a.menu.draw(s, 0, app.TabsRight, a.lay.tabs.x)
+	default:
+		a.menu.draw(s, a.lay.tabs.y+a.lay.tabs.h-1, app.TabsTop, a.scrW)
+	}
 }
 
 // menuKey gives a key to the open menu.

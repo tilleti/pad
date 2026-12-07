@@ -28,7 +28,60 @@ type sessionFile struct {
 	Version int          `json:"version"`
 	Active  int          `json:"active"`
 	Tabs    []sessionTab `json:"tabs"`
+	// Layout is the split-pane tree (P3-8). Absent in older files and when
+	// there is a single pane: the one pane then shows the active tab.
+	Layout *PaneLayout `json:"layout,omitempty"`
 }
+
+// PaneLayout is the saved shape of the split panes: a node is either a split
+// (Split "right" puts A left of B, "down" puts A above B) or a pane showing
+// the tab Tab. Focus marks the focused pane. The UI builds and reads it; this
+// package only stores it in session.json.
+type PaneLayout struct {
+	Split string      `json:"split,omitempty"`
+	A     *PaneLayout `json:"a,omitempty"`
+	B     *PaneLayout `json:"b,omitempty"`
+	Tab   *TabRef     `json:"tab,omitempty"`
+	Focus bool        `json:"focus,omitempty"`
+}
+
+// TabRef names a tab the way the session does: a scratch by ID, a file by path.
+type TabRef struct {
+	Kind string `json:"kind"` // "scratch" or "file"
+	ID   string `json:"id,omitempty"`
+	Path string `json:"path,omitempty"`
+}
+
+// TabRefOf names d for the session. ok is false for a scratch that was never
+// written (it has no ID and is not in the session).
+func TabRefOf(d *Doc) (TabRef, bool) {
+	switch {
+	case d.Kind == File:
+		return TabRef{Kind: "file", Path: d.Path}, true
+	case d.ID != "":
+		return TabRef{Kind: "scratch", ID: d.ID}, true
+	}
+	return TabRef{}, false
+}
+
+// DocByRef returns the open tab a TabRef names, or nil.
+func (ws *Workspace) DocByRef(r TabRef) *Doc {
+	for _, d := range ws.docs {
+		if x, ok := TabRefOf(d); ok && x == r {
+			return d
+		}
+	}
+	return nil
+}
+
+// SetPaneLayout hands the session the current pane layout (nil for a single
+// pane). The UI calls it after every event; a change is written like a change
+// of the tab set.
+func (ws *Workspace) SetPaneLayout(l *PaneLayout) { ws.layout = l }
+
+// RestoredPaneLayout is the layout read from the previous session (first
+// instance only), or nil.
+func (ws *Workspace) RestoredPaneLayout() *PaneLayout { return ws.restoredLayout }
 
 type sessionTab struct {
 	Kind    string `json:"kind"` // "scratch" or "file"
@@ -80,6 +133,11 @@ func (ws *Workspace) snapshotSession() ([]byte, string) {
 		sf.Tabs = []sessionTab{}
 	}
 	key += fmt.Sprint(sf.Active)
+	if ws.layout != nil {
+		sf.Layout = ws.layout
+		lj, _ := json.Marshal(ws.layout)
+		key += "\n" + string(lj)
+	}
 	data, _ := json.Marshal(sf) // plain structs: cannot fail
 	return data, key
 }
@@ -143,6 +201,7 @@ func (ws *Workspace) restoreSession() {
 	if json.Unmarshal(data, &sf) != nil || sf.Version != sessionVersion {
 		return
 	}
+	ws.restoredLayout = sf.Layout
 	var skipped []string
 	activeDoc := (*Doc)(nil)
 	for i, t := range sf.Tabs {

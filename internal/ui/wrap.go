@@ -232,6 +232,7 @@ func (e *Editor) drawWrapped(s api.Screen, y0, w int) {
 			sel.newline = last && p.line < to.Line
 		}
 		hl := e.hl.forLine(p.line)
+		e.curSyn = e.syn.forLine(p.line)
 		x := 0
 		it := graphemes.FromString(line[a:b])
 		for it.Next() && x < w {
@@ -240,6 +241,9 @@ func (e *Editor) drawWrapped(s api.Screen, y0, w int) {
 			style := hl.at(off) // a find match shows over the selection
 			if style == api.StyleDefault && sel.on && off >= sel.start && off < sel.end {
 				style = api.StyleReverse
+			}
+			if style == api.StyleDefault {
+				style = e.curSyn.at(off)
 			}
 			switch {
 			case cl == "\t":

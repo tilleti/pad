@@ -131,6 +131,13 @@ const (
 	StyleTabActive          // active tab: bold, editor background
 	StyleMatch              // a find match
 	StyleMatchCurrent       // the current find match
+	StyleKeyword            // syntax highlighting: keyword
+	StyleString             // string
+	StyleComment            // comment
+	StyleNumber             // number
+	StyleType               // type or builtin
+	StylePunct              // punctuation and operators (dim)
+	StyleTabMark            // the side tab list's ▌ beside the active tab
 )
 
 // Screen is the surface the UI draws on and reads events from.
@@ -147,6 +154,9 @@ type Screen interface {
 	// Clear blanks the drawing surface; Show flushes it to the terminal.
 	Clear()
 	Show()
+	// SetTitle sets the window or tab title. The UI calls it only when the
+	// title changes.
+	SetTitle(title string)
 	// Events delivers input until Fini closes the channel.
 	Events() <-chan Event
 	// Fini restores the terminal. Call it exactly once.

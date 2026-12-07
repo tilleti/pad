@@ -68,6 +68,9 @@ func (sc *screen) HideCursor()         { sc.s.HideCursor() }
 func (sc *screen) Clear()              { sc.s.Clear() }
 func (sc *screen) Show()               { sc.s.Show() }
 
+// SetTitle sets the terminal window title (tcell sends the escape sequence).
+func (sc *screen) SetTitle(title string) { sc.s.SetTitle(title) }
+
 // SetClipboard asks the terminal to put text on its clipboard (OSC 52).
 // Terminals may ignore it. ui and cmd/pad reach it through an optional
 // interface check, so api.Screen stays small.
@@ -103,11 +106,27 @@ func toTcell(st api.Style) tcell.Style {
 		return tcell.StyleDefault.Background(tcell.ColorGray)
 	case api.StyleTabActive:
 		return tcell.StyleDefault.Bold(true)
+	case api.StyleTabMark:
+		return tcell.StyleDefault.Foreground(tcell.ColorBlue).Bold(true)
 	case api.StyleMatch:
 		// ANSI colours, so they follow the terminal's palette.
 		return tcell.StyleDefault.Background(tcell.ColorOlive).Foreground(tcell.ColorWhite)
 	case api.StyleMatchCurrent:
 		return tcell.StyleDefault.Background(tcell.ColorYellow).Foreground(tcell.ColorBlack).Bold(true)
+	// Syntax colours are the terminal's own 16 ANSI colours, so they follow
+	// its light or dark scheme (no themes until Phase 5).
+	case api.StyleKeyword:
+		return tcell.StyleDefault.Foreground(tcell.ColorPurple)
+	case api.StyleString:
+		return tcell.StyleDefault.Foreground(tcell.ColorGreen)
+	case api.StyleComment:
+		return tcell.StyleDefault.Foreground(tcell.ColorGray)
+	case api.StyleNumber:
+		return tcell.StyleDefault.Foreground(tcell.ColorOlive)
+	case api.StyleType:
+		return tcell.StyleDefault.Foreground(tcell.ColorTeal)
+	case api.StylePunct:
+		return tcell.StyleDefault.Dim(true)
 	}
 	return tcell.StyleDefault
 }

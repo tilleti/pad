@@ -53,7 +53,16 @@ type Editor struct {
 	viewH   int
 	reserve int         // rows between the text and the status line that the App draws on (the find bar)
 	hl      *highlights // find matches to colour, nil when the find bar is closed
-	textY0  int         // screen row of the text area's first row as of the last Draw
+	syn     *synState   // syntax highlighting, nil until the App sets it up (syntax.go)
+	synOff  bool        // the user turned highlighting off for this tab
+	curSyn  lineSyn     // the line being drawn, see synStyle
+	rect    rect        // screen cells this editor (text and status line) occupied at the last Draw
+
+	// cur is this editor's own cursor while another pane's editor on the same
+	// buffer holds the focus (see App.syncPanes); curValid says it was set.
+	cur      buffer.Cursor
+	curValid bool
+	statusSt api.Style // look of the status line; StyleDefault (0) means StyleDim
 
 	// pinned: the wheel scrolled the view away from the cursor, so Draw must
 	// not scroll it back. Any key, paste, command or click clears it.
@@ -186,7 +195,16 @@ func (e *Editor) ensureVisible() {
 func (e *Editor) Draw(s api.Screen) {
 	w, h := s.Size()
 	s.Clear()
+	e.rect = rect{0, 0, w, h}
 	e.drawAt(s, 0, w, h)
+}
+
+// drawIn renders the editor into rect r of s: text, then the status line on
+// the rect's last row. The drawing code below works in the rect's own
+// coordinates (column 0, row 0 is its corner); view does the shifting.
+func (e *Editor) drawIn(s api.Screen, r rect) {
+	e.rect = r
+	e.drawAt(view(s, r), 0, r.w, r.h)
 }
 
 // drawAt renders the editor in rows y0..y0+h-1 of s: text, then the status
@@ -196,7 +214,6 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 		return
 	}
 	e.viewW, e.viewH = w, max(h-1-e.reserve, 0)
-	e.textY0 = y0
 	if e.pinned {
 		e.clampScroll()
 	} else {
@@ -232,6 +249,7 @@ func (e *Editor) drawAt(s api.Screen, y0, w, h int) {
 			}
 			sel.newline = line < to.Line
 		}
+		e.curSyn = e.syn.forLine(line)
 		e.drawLine(s, y0+row, w, e.Buf.Line(line), sel, e.hl.forLine(line))
 	}
 
@@ -265,6 +283,9 @@ func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange, h
 		if style == api.StyleDefault && sel.on && it.Start() >= sel.start && it.Start() < sel.end {
 			style = api.StyleReverse
 		}
+		if style == api.StyleDefault { // matches and the selection win over syntax colours
+			style = e.curSyn.at(it.Start())
+		}
 		switch {
 		case cl == "\t":
 			for i := 0; i < cw; i++ {
@@ -286,8 +307,12 @@ func (e *Editor) drawLine(s api.Screen, row, w int, text string, sel selRange, h
 }
 
 func (e *Editor) drawStatus(s api.Screen, w, y int) {
+	st := e.statusSt
+	if st == api.StyleDefault {
+		st = api.StyleDim
+	}
 	for x := 0; x < w; x++ {
-		s.SetCell(x, y, " ", api.StyleDim)
+		s.SetCell(x, y, " ", st)
 	}
 	cur := e.Buf.Cursor().Pos
 	left := " " + e.Title
@@ -301,9 +326,9 @@ func (e *Editor) drawStatus(s api.Screen, w, y int) {
 	if e.Notice != "" {
 		left += "  " + e.Notice
 	}
-	used := putString(s, 0, y, left, w, api.StyleDim)
+	used := putString(s, 0, y, left, w, st)
 	if hw := displaywidth.String(statusHint); used+2+hw+1 <= w {
-		putString(s, w-hw-1, y, statusHint, w, api.StyleDim)
+		putString(s, w-hw-1, y, statusHint, w, st)
 	}
 }
 

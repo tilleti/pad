@@ -48,10 +48,12 @@ type Doc struct {
 
 	stamp store.Stamp // identity of our file as last read or written
 
-	seen      uint64 // buffer version observed by the last Observe
-	persisted uint64 // buffer version safely on disk (pool file, file or recovery copy)
-	lastEdit  time.Time
-	firstEdit time.Time // first edit since the last save started; caps the debounce
+	seen       uint64    // buffer version observed by the last Observe
+	persisted  uint64    // buffer version safely on disk (pool file, file or recovery copy)
+	histVer    uint64    // buffer version last handed to local history
+	histIdleAt time.Time // when the last idle snapshot was taken
+	lastEdit   time.Time
+	firstEdit  time.Time // first edit since the last save started; caps the debounce
 
 	inflight    bool // a background write for this doc is running
 	urgent      bool // write as soon as possible (tab switch, focus loss, Ctrl+S)
@@ -59,6 +61,9 @@ type Doc struct {
 	halted      bool // conflict copy could not be moved to a new scratch: autosave stopped
 	missing     bool // our file was deleted behind our back
 	hasRecovery bool // a recovery copy exists for this file doc
+	changed     bool // the file changed on disk while we hold unsaved edits (watch.go)
+
+	watchPath string // scratch: where its file was last found (watch.go)
 }
 
 // Title is what the tab shows: the file's base name, or a scratch's first
@@ -89,6 +94,11 @@ func (d *Doc) ReadOnly() bool { return d.Buf.ReadOnly() }
 // Missing reports whether the doc's file was deleted behind our back; the
 // next explicit save re-creates it.
 func (d *Doc) Missing() bool { return d.missing }
+
+// ChangedOnDisk reports whether the file was changed behind our back while
+// this doc holds unsaved edits: nothing was written, and the next save makes
+// a conflict copy. Reload from Disk or Keep Mine as Conflict Copy resolve it.
+func (d *Doc) ChangedOnDisk() bool { return d.changed }
 
 // isEmptyNew reports whether d is a scratch that was never written and holds
 // no text: such a tab leaves nothing behind.

@@ -90,3 +90,38 @@ func TestRunOpensFileArgument(t *testing.T) {
 		t.Errorf("file changed: %q", got)
 	}
 }
+
+// TestRunTitleNamesNonDefaultPool checks that --pool and PAD_POOL both reach
+// the window title (P3-12), using the same fake screen as the tests above.
+func TestRunTitleNamesNonDefaultPool(t *testing.T) {
+	for _, useEnv := range []bool{false, true} {
+		root := t.TempDir()
+		t.Setenv("PAD_STATE", filepath.Join(root, "state"))
+		pool := filepath.Join(root, "work-pool")
+		t.Setenv("PAD_POOL", "")
+		args := []string{"--pool", pool}
+		if useEnv {
+			t.Setenv("PAD_POOL", pool)
+			args = nil
+		}
+
+		old := newScreen
+		var sc *api.Fake
+		newScreen = func() (api.Screen, error) {
+			f := api.NewFake(60, 10)
+			f.Type("note")
+			f.Inject(api.KeyEvent{Key: api.KeyRune, Text: "q", Mods: api.ModCtrl})
+			sc = f
+			return f, nil
+		}
+		var stdout, stderr bytes.Buffer
+		code := run(args, &stdout, &stderr)
+		newScreen = old
+		if code != 0 {
+			t.Fatalf("env=%v: exit %d: %s", useEnv, code, stderr.String())
+		}
+		if title, _ := sc.Title(); title != "PAD — note · work-pool" {
+			t.Errorf("env=%v: title = %q", useEnv, title)
+		}
+	}
+}

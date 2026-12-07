@@ -262,3 +262,15 @@ func (b *Buffer) WordAt(p Pos) (from, to Pos) {
 	}
 	return Pos{p.Line, bs[lo]}, Pos{p.Line, bs[hi]}
 }
+
+// SwapCursor makes c the cursor (clamped and snapped like SetCursor) and
+// returns the previous one. Unlike SetCursor it does not end the undo group:
+// two views of one buffer use it to show their own cursor while drawing, and
+// the typing in the focused view must keep forming one undo step.
+func (b *Buffer) SwapCursor(c Cursor) Cursor {
+	old := b.cur
+	pos := b.CursorAt(c.Pos).Pos
+	anchor := b.CursorAt(c.Anchor).Pos
+	b.cur = Cursor{Pos: pos, Anchor: anchor, HasSel: c.HasSel && anchor != pos, PreferredCol: c.PreferredCol}
+	return old
+}
