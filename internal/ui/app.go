@@ -122,6 +122,7 @@ func (a *App) HandleEvent(ev api.Event) Action {
 		} else {
 			a.refreshListings()
 			a.WS.CheckExternal() // files may have changed while we were away
+			a.WS.ReloadSettings(false)
 		}
 	case api.ResizeEvent:
 		// Draw reads the size from the screen.
@@ -532,6 +533,13 @@ func (a *App) toggleFileAutosave() {
 	}
 }
 
+// openSettingsFile is Settings: Open Settings File (P4-1).
+func (a *App) openSettingsFile() {
+	if _, err := a.WS.OpenSettingsFile(); err != nil {
+		a.WS.Status = "Cannot open the settings file: " + err.Error()
+	}
+}
+
 func (a *App) revealPool() {
 	root := a.WS.Pool().Root()
 	a.WS.Status = "Pool: " + root
@@ -573,6 +581,7 @@ func appCommands() []Command {
 		{"scratch.pin", "Scratch: Toggle Pin", on(func(a *App) { a.WS.TogglePin(a.WS.ActiveDoc()) })},
 		{"scratch.set-language", "Scratch: Set Language…", on((*App).promptSetLanguage)},
 		{"app.reveal-pool", "PAD: Reveal Pool Folder", on((*App).revealPool)},
+		{"settings.open", "Settings: Open Settings File", on((*App).openSettingsFile)},
 	}...)
 	for n := 1; n <= 9; n++ {
 		i := n - 1
