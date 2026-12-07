@@ -24,7 +24,7 @@ func TestBuildMenuCategoriesAndQuiet(t *testing.T) {
 	for _, c := range cats {
 		names = append(names, c.Name)
 	}
-	want := "File Edit Selection View Search Scratch Tabs"
+	want := "File Edit Selection View Search Language Scratch Tabs"
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("categories = %q, want %q", got, want)
 	}

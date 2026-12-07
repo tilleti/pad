@@ -317,6 +317,11 @@ func (a *App) syncPanes() {
 		}
 		a.curEd = cur
 	}
+	var shown []*app.Doc
+	for _, p := range t.leaves() {
+		shown = append(shown, p.doc)
+	}
+	a.WS.SetShownDocs(shown)
 	a.WS.SetPaneLayout(a.currentLayout())
 }
 

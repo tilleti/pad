@@ -355,3 +355,20 @@ P3-6 is implemented as written (`internal/ui/restore.go`, `internal/app/restore.
 10. `initialize` sends `processId`, `rootUri` and `workspaceFolders` as `null` when the caller has none; `initialize` has a 30 s default timeout (`StartParams.Timeout`); `Start` closes the connection if it fails.
 11. The client announces `snippetSupport: false`, hover formats markdown and plaintext, `linkSupport` for definitions, `workspace.configuration` and `workspaceFolders`, and no dynamic registration anywhere. `LocationLink` answers are reduced to their target selection range (or target range).
 12. The fake server (`internal/lsp/lsptest`) has its own framing and its own edit application written from the LSP text, so a bug in the client's code cannot hide behind the same bug in the test server.
+
+## Language server manager: behavior chosen in Phase 4 work item 3 (not yet confirmed)
+
+- State lives under `<state>/lsp` (machine-local, per pool): `scratch/<id>.<ext>` mirrors and one log per language (`go.log`, rotated once to `.1` at 1 MiB). Nothing goes in the pool.
+- One server process per (language, project root); a tab is attached to one server. Harper (work item 7) needs a second attachment per tab and extends `lspWanted`.
+- Servers start only after `Workspace.StartLSP()`, called by `cmd/pad` after the first frame is drawn (`App.AfterFirstDraw`). Tests that never call it get no servers.
+- Roots: the nearest folder up the tree with a marker; else the file's own folder. The result is cached per tab until LSP: Restart Servers. Markers for html, css, json, yaml, bash, markdown, lua, toml, java and csharp are my choice (the spec gave none).
+- Scratch mirrors: a scratch is mirrored to a private folder with its language's extension and sent from there; a never-written scratch is not sent. The mirror is removed on delete and swept at startup. gopls with a mirror folder that has no `go.mod` needs checking with a real server.
+- Crash handling: more than 3 crashes in 5 minutes stops the language until LSP: Restart Servers. The message gives the real count ("crashed 4 times"). A failed initialize counts as a crash. The idle timer (60 s) uses the workspace clock.
+- Quit: save first, then shutdown+exit in parallel for all servers, kill after 500 ms in total. Background LSP work is not counted by `Drain`, so quit never waits on it.
+- Sync: buffers over 10 MiB and read-only buffers are not sent. didSave carries the current buffer text. Consecutive didChange for one document are collapsed in the queue.
+- `workspace/configuration` answers from the language's `init_options` by dotted section path; an empty section returns the whole table.
+- Requests: callbacks are always delivered asynchronously on the UI goroutine. Hover and definition return `ErrStale` if the buffer changed; completion is delivered anyway with its `Version`. The definition result's line reads happen on the UI goroutine (files over 10 MiB are skipped).
+- LSP: Show Servers is a snapshot taken when it opens; the PATH lookup runs on the UI goroutine. Enter opens the log as an ordinary file tab (not locked, no live refresh special case).
+- The Windows job object is assigned just after the process starts; a child spawned in that gap would escape it.
+- Menu: the commands are in a new "Language" category of the menu.
+- The missing-server hint ("No X language server (LSP: Show Servers)") shows once per language per run.

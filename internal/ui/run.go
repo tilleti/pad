@@ -21,6 +21,10 @@ func Run(screen api.Screen, a *App) error {
 	}
 	a.SyncMouse(screen)
 	draw()
+	if f := a.AfterFirstDraw; f != nil {
+		a.AfterFirstDraw = nil
+		f()
+	}
 	for {
 		// A nil channel blocks forever in select, so no deadline means this
 		// case is simply never chosen.
