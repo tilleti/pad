@@ -10,6 +10,7 @@
 | **fsnotify** (`github.com/fsnotify/fsnotify`) | File-change signal for the store, alongside mtime/size polling. BSD-3, CGO-free, widely used. (D-44) |
 | **clipperhouse/uax29** and **clipperhouse/displaywidth** | Grapheme clusters and display width for cursor movement (D-38). MIT, pure Go, already pulled in by tcell |
 | **BurntSushi/toml** (`github.com/BurntSushi/toml`, v1.6.0) | Reads the hand-edited `settings.toml` (D-75, P4-1). TOML suits a file people write by hand (comments, tables per language and per pool). MIT, pure Go, CGO-free, no further dependencies, about +185 KB on the binary. PAD only reads the file, never writes it |
+| **SCOWL word list** (data, no Go dependency; 2026.02.25, `github.com/en-wl/wordlist`) | The built-in spell checker's English (en_US) words (D-74, P4-16). A generator (`internal/spell/gen`, standard library only) reads SCOWL's `data/scowl-pre.txt` for sizes up to 60 in American spelling and writes `internal/spell/data/words.bin.gz` (about 90 000 words, 181 KB, embedded in the binary with `go:embed`). SCOWL's licence (MIT-like, requires its copyright notice) is kept in `internal/spell/data/LICENSE-SCOWL`. Not a Go module, no CGO |
 | **golang.org/x/sys** | Windows POSIX rename, file locks, Win32 clipboard. BSD-3, Go project. (D-36, D-43, D-44) |
 | **golang.org/x/term** | Raw mode in spike tools; already a tcell dependency. BSD-3, Go project |
 
