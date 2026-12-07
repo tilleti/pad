@@ -141,5 +141,6 @@ func buildRegistry() []Command {
 	cmds = append(cmds, fileSearchCommands()...)
 	cmds = append(cmds, restoreCommands()...)
 	cmds = append(cmds, lspCommands()...)
+	cmds = append(cmds, codeCommands()...)
 	return cmds
 }

@@ -47,6 +47,7 @@ var menuPrefix = map[string]string{
 	"View":   "View",
 	"Search": "Search", "Find": "Search", "Go Anywhere": "Search", "Palette": "Search",
 	"LSP":     "Language",
+	"Code":    "Language",
 	"Scratch": "Scratch",
 	"Tab":     "Tabs",
 }
@@ -60,6 +61,7 @@ var menuOrder = []string{
 	"view.split-right", "view.split-down", "view.close-pane", "view.focus-next", "view.focus-prev",
 	"palette.go",
 	"scratch.set-label", "scratch.pin", "scratch.set-language", "scratch.delete",
+	"code.hover", "code.definition", "code.back", "code.forward",
 	"lsp.servers", "lsp.restart", "lsp.toggle",
 	"tab.new", "tab.close", "tab.next", "tab.prev",
 }

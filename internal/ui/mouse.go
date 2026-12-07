@@ -56,7 +56,12 @@ func (a *App) handleMouse(ev api.MouseEvent) Action {
 	if !a.WS.MouseEnabled() {
 		return ActionNone
 	}
+	if a.hov != nil && a.hoverMouse(ev) {
+		return ActionNone
+	}
 	switch {
+	case a.dp != nil:
+		return a.defPickMouse(ev)
 	case a.menu != nil:
 		return a.menuMouse(ev)
 	case a.pal != nil:

@@ -41,6 +41,11 @@ type App struct {
 	sv     *serversView // the LSP: Show Servers overlay while open (servers.go)
 	fsLast *fileSearch  // the last search, for Search: Show Last Results
 
+	hov    *hoverView // the hover box while open (hover.go)
+	dp     *defPicker // the Go to Definition list while open (definition.go)
+	hovReq int        // number of the newest hover request; older answers are dropped
+	defReq int        // the same for definition requests
+
 	poolName string // non-default pool's folder name, "" for the default (poolmark.go)
 	title    string // the window title last sent to the screen (poolmark.go)
 
@@ -78,6 +83,9 @@ func (a *App) HandleEvent(ev api.Event) Action {
 	switch ev := ev.(type) {
 	case api.KeyEvent:
 		a.WS.Status = ""
+		if a.hov != nil && a.hoverKey(ev) {
+			break // scrolled or closed the hover box
+		}
 		if a.menu != nil {
 			act = a.menuKey(ev)
 		} else if a.pal != nil {
@@ -91,6 +99,8 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			if p.handleKey(ev) && a.prompt == p {
 				a.prompt = nil
 			}
+		} else if a.dp != nil {
+			act = a.defPickKey(ev)
 		} else if a.sv != nil {
 			act = a.serversKey(ev)
 		} else if a.rv != nil {
@@ -114,7 +124,7 @@ func (a *App) HandleEvent(ev api.Event) Action {
 			a.pick.handlePaste(ev.Text)
 		} else if a.prompt != nil {
 			a.prompt.insert(strings.NewReplacer("\r", "", "\n", "").Replace(ev.Text))
-		} else if a.sv != nil {
+		} else if a.sv != nil || a.dp != nil {
 			// The list takes no text.
 		} else if a.rv != nil {
 			a.restorePaste(ev.Text)
@@ -198,6 +208,8 @@ func (a *App) Draw(s api.Screen) {
 	a.fsDraw(ts, fr.w, fr.h)
 	a.rvDraw(ts, fr.w, fr.h)
 	a.svDraw(ts, fr.w, fr.h)
+	a.dpDraw(ts, fr.w, fr.h)
+	a.hoverDraw(s)
 	if a.menu != nil {
 		a.drawMenu(s)
 	} else if a.pal != nil {
