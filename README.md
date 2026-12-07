@@ -35,7 +35,7 @@ go run ./cmd/pad notes.txt  # also opens a file
 | Find / Replace | Ctrl+F / Ctrl+R |
 | Switch tab | Alt+1..9 |
 | Split right / focus next pane | Ctrl+] / Alt+O (Split Down, Close Pane and Focus Previous are in the palette and the ≡ View menu) |
-| Menu | F10, or click ≡ (at the right of the tab bar, or the first row of a side tab list) |
+| Menu | F10, or click ≡ (at the right of the tab bar, or the top row of a side tab list, above the divider) |
 | Undo / redo | Ctrl+Z / Ctrl+Y |
 | Cut / copy / paste | Ctrl+X / Ctrl+C / Ctrl+V |
 | Quit | Ctrl+Q (everything is already saved) |

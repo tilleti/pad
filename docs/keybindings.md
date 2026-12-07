@@ -28,7 +28,7 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 | Close tab | Ctrl+W | |
 | Go to tab N / next / previous | Alt+1..9; next/previous via palette *(spike 1)* | Alt+number works in rex and Ghostty (Terminal.app needs Option as Meta). Ctrl+Tab and Ctrl+PgUp/PgDn are taken by macOS or the terminal; Alt+Left/Right arrive as Alt+b/f |
 | Open folder or file | Ctrl+O | Folder picker: recent items first, type to filter, Enter opens or enters, Backspace on empty filter goes up, Tab completes a typed path |
-| Menu | F10 | Also click ≡ (at the right of the tab bar, or the first row of a side tab list), or "Menu: Open" in the palette |
+| Menu | F10 | Also click ≡ (at the right of the tab bar, or the top row of a side tab list, above the divider), or "Menu: Open" in the palette |
 | Find | Ctrl+F | Find bar: Enter/Down next, Up previous, Alt+C case, Alt+W whole word, Alt+R regex, Tab switches fields, Esc closes. Palette "Search: Find…" and related commands are the fallback |
 | Replace | Ctrl+R *(spike 1)* | Same bar as Find, plus Alt+A replace all (one undo step). Ctrl+H dropped: it arrives as Backspace in Terminal.app (legacy protocol). Ctrl+R works in both tested terminals |
 | Search across pool/folder | palette only, "Search: In Pool and Folder…" (no key) | Results overlay: Alt+S changes scope, Enter opens at the match. Ctrl+Shift+F not usable |
@@ -47,7 +47,7 @@ Terminals supporting the kitty keyboard protocol (CSI-u) can send more, and tcel
 Mouse is optional; every mouse action has a key or palette command.
 
 - Click places the cursor, Shift+click extends the selection, drag selects, double-click selects a word.
-- Wheel scrolls. Click a tab to switch to it, middle-click a tab to close it. Click ≡ (at the right of the tab bar, or the first row of a side tab list) to open the menu. With tabs on the left or right, the wheel over the list scrolls it without changing the tab.
+- Wheel scrolls. Click a tab to switch to it, middle-click a tab to close it. Click ≡ (at the right of the tab bar, or the top row of a side tab list, above the divider) to open the menu. With tabs on the left or right, the wheel over the list scrolls it without changing the tab.
 - "View: Toggle Mouse" turns mouse capture off so the terminal's own selection and copy work. Turn it on again the same way.
 
 ## Terminal setup tips (shown in docs; PAD hints at runtime where it can detect the problem)
