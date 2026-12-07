@@ -73,6 +73,7 @@ func startFake(t *testing.T, cfg lsptest.Config, ev *events, mod func(*lsp.Serve
 	if mod != nil {
 		mod(&opt)
 	}
+	t.Cleanup(opt.Log.Close) // runs after Kill (cleanups run last-in first-out), before the temp folder goes
 	srv, err := lsp.StartServer(opt)
 	if err != nil {
 		t.Fatal(err)
