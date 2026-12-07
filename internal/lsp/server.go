@@ -62,7 +62,10 @@ type ServerOptions struct {
 	InitTimeout time.Duration  // 0 = DefaultServerInit
 	Log         *Log           // stderr and logMessage go here; may be nil
 	PullDelay   time.Duration  // debounce for pull diagnostics; 0 = 300 ms
-	Callbacks   Callbacks
+	// Cancel aborts StartServer while it is still starting: closing it kills
+	// the process and makes StartServer return an error.
+	Cancel    <-chan struct{}
+	Callbacks Callbacks
 }
 
 // historyDepth is how many sent versions of a document are kept to convert
@@ -171,6 +174,17 @@ func StartServer(opt ServerOptions) (*Server, error) {
 		if b, err := json.Marshal(opt.InitOptions); err == nil {
 			sp.InitializationOptions = b
 		}
+	}
+	initDone := make(chan struct{})
+	defer close(initDone)
+	if opt.Cancel != nil {
+		go func() {
+			select {
+			case <-opt.Cancel:
+				proc.Kill()
+			case <-initDone:
+			}
+		}()
 	}
 	if err := s.cl.Start(context.Background(), sp); err != nil {
 		proc.Kill()
