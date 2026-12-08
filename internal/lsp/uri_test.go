@@ -1,6 +1,12 @@
 package lsp
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
 
 func TestPathURI(t *testing.T) {
 	cases := []struct {
@@ -39,6 +45,32 @@ func TestURIToPathErrors(t *testing.T) {
 	for _, uri := range []string{"http://x/y", "untitled:Untitled-1", "file://otherhost/x", "%zz"} {
 		if _, err := uriToPath(uri, false); err == nil {
 			t.Errorf("uriToPath(%q) should fail", uri)
+		}
+	}
+}
+
+func TestURIKeySameFile(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "a b.go")
+	if err := os.WriteFile(f, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	real := RealPath(f)
+	if URIKey(PathToURI(f)) != URIKey(PathToURI(real)) {
+		t.Errorf("%s and its real path %s have different keys", f, real)
+	}
+	if !SamePath(f, real) {
+		t.Errorf("SamePath(%s, %s) is false", f, real)
+	}
+	if SamePath(f, filepath.Join(dir, "other.go")) {
+		t.Error("two different files are the same path")
+	}
+	if runtime.GOOS == "windows" && len(real) > 2 && real[1] == ':' {
+		// A server that lower-cases the drive and escapes the colon.
+		alt := "file:///" + strings.ToLower(real[:1]) + "%3A" + strings.ReplaceAll(real[2:], `\`, "/")
+		alt = strings.ReplaceAll(alt, " ", "%20")
+		if URIKey(alt) != URIKey(PathToURI(f)) {
+			t.Errorf("%s and %s have different keys", alt, PathToURI(f))
 		}
 	}
 }

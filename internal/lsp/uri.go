@@ -3,6 +3,7 @@ package lsp
 import (
 	"errors"
 	"net/url"
+	"path/filepath"
 	"runtime"
 	"strings"
 )
@@ -63,4 +64,45 @@ func uriToPath(uri string, windows bool) (string, error) {
 		return "", errors.New("file: URI with a host: " + uri)
 	}
 	return p, nil
+}
+
+// RealPath resolves symbolic links in p and, on Windows, expands short (8.3)
+// names such as RUNNER~1 to their long form. A path that cannot be resolved
+// (it does not exist) comes back cleaned but otherwise unchanged.
+func RealPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return filepath.Clean(p)
+}
+
+// URIKey turns a file: URI into a key that is equal for two URIs naming the
+// same file, however each side wrote it. Servers differ: on Windows one may
+// send file:///c%3A/x where PAD sent file:///C:/x, or a long path where PAD
+// sent a short one; on macOS /private/var where PAD sent /var. The key is the
+// real path, lower-cased on Windows (its file names ignore case). A URI that
+// is not a file: URI is its own key.
+func URIKey(uri string) string {
+	p, err := URIToPath(uri)
+	if err != nil {
+		return uri
+	}
+	return pathKey(RealPath(p), runtime.GOOS == "windows")
+}
+
+// SamePath reports whether two native paths name the same file, by the
+// same rules as URIKey.
+func SamePath(a, b string) bool {
+	if a == b {
+		return true
+	}
+	w := runtime.GOOS == "windows"
+	return pathKey(RealPath(a), w) == pathKey(RealPath(b), w)
+}
+
+func pathKey(p string, windows bool) string {
+	if windows {
+		return strings.ToLower(p)
+	}
+	return p
 }

@@ -60,6 +60,7 @@ func (e *env) pumpReal(ws *Workspace, what string, cond func() bool) {
 			return
 		}
 		if time.Now().After(deadline) {
+			dumpLSPLogs(e.t, ws)
 			e.t.Fatalf("timed out waiting for %s", what)
 		}
 		select {
@@ -244,3 +245,22 @@ func TestRealLSPGoFile(t *testing.T)        { realFile(t, realGo, "gopls") }
 func TestRealLSPGoScratch(t *testing.T)     { realScratch(t, realGo, "gopls") }
 func TestRealLSPPythonFile(t *testing.T)    { realFile(t, realPy, pyServers...) }
 func TestRealLSPPythonScratch(t *testing.T) { realScratch(t, realPy, pyServers...) }
+
+// dumpLSPLogs prints the servers' log files, to see on CI why a server did
+// not answer.
+func dumpLSPLogs(t *testing.T, ws *Workspace) {
+	t.Helper()
+	logs, _ := filepath.Glob(filepath.Join(ws.lsp.dir, "*.log"))
+	for _, p := range logs {
+		b, _ := os.ReadFile(p)
+		if len(b) > 8000 {
+			b = b[len(b)-8000:]
+		}
+		t.Logf("%s:\n%s", filepath.Base(p), b)
+	}
+	for _, ls := range ws.lsp.servers {
+		for u := range ls.byURI {
+			t.Logf("open in %s: %s", ls.key, u)
+		}
+	}
+}
