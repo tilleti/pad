@@ -12,7 +12,29 @@ import (
 // servers expect it: "/home/me/a b.go" is "file:///home/me/a%20b.go" and
 // "C:\src\a.go" is "file:///C:/src/a.go". Anything outside the unreserved
 // characters is percent-encoded (UTF-8 bytes included).
-func PathToURI(path string) string { return pathToURI(path, runtime.GOOS == "windows") }
+//
+// On Windows the path is first expanded to its long form (RUNNER~1 becomes
+// runneradmin): gopls refuses a workspace folder written with a short name,
+// and servers report files by their long names.
+func PathToURI(path string) string {
+	if runtime.GOOS == "windows" {
+		path = longPath(path)
+	}
+	return pathToURI(path, runtime.GOOS == "windows")
+}
+
+// longPath expands short (8.3) names in p. EvalSymlinks does that on Windows
+// but needs the file to exist; for a file not written yet, its folder is
+// expanded instead. A path that cannot be expanded is returned unchanged.
+func longPath(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	if r, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
+		return filepath.Join(r, filepath.Base(p))
+	}
+	return p
+}
 
 // URIToPath is the reverse: it decodes a file: URI to a native absolute path.
 // Servers differ in how they write Windows paths (file:///c%3A/x or

@@ -74,3 +74,20 @@ func TestURIKeySameFile(t *testing.T) {
 		}
 	}
 }
+
+// On Windows, a short (8.3) name in a path is sent in its long form. The CI
+// runner's temp folder is C:\Users\RUNNER~1\..., which shows it.
+func TestPathToURILongName(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("short names are a Windows thing")
+	}
+	dir := t.TempDir()
+	if !strings.Contains(dir, "~") {
+		t.Skip("the temp folder has no short name here: " + dir)
+	}
+	for _, p := range []string{dir, filepath.Join(dir, "not-written-yet.go")} {
+		if u := PathToURI(p); strings.Contains(u, "~") {
+			t.Errorf("PathToURI(%s) = %s, still a short name", p, u)
+		}
+	}
+}
