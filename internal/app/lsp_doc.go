@@ -387,8 +387,9 @@ func (ws *Workspace) lspDiagChanged(d *Doc) {
 
 // lspDiagnostics stores an update from a server.
 func (ws *Workspace) lspDiagnostics(ls *lspServer, inst *lspInst, u lsp.DiagnosticsUpdate) {
-	d := ls.byURI[u.URI]
+	d := ls.docFor(u.URI)
 	if d == nil {
+		ws.lspLog(ls.key).Printf("diagnostics for a document that is not open: %s", u.URI)
 		return
 	}
 	ds := dsFor(d, ls)
@@ -420,4 +421,19 @@ func (ws *Workspace) lspDiagnostics(ls *lspServer, inst *lspInst, u lsp.Diagnost
 	}
 	ds.diag = out
 	ws.lspDiagChanged(d)
+}
+
+// docFor finds the open document a server's URI names: the URI PAD sent, or
+// failing that the same file written another way (see lsp.URIKey).
+func (ls *lspServer) docFor(uri string) *Doc {
+	if d := ls.byURI[uri]; d != nil {
+		return d
+	}
+	key := lsp.URIKey(uri)
+	for u, d := range ls.byURI {
+		if lsp.URIKey(u) == key {
+			return d
+		}
+	}
+	return nil
 }

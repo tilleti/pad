@@ -1,6 +1,12 @@
 package lsp
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
 
 func TestPathURI(t *testing.T) {
 	cases := []struct {
@@ -39,6 +45,70 @@ func TestURIToPathErrors(t *testing.T) {
 	for _, uri := range []string{"http://x/y", "untitled:Untitled-1", "file://otherhost/x", "%zz"} {
 		if _, err := uriToPath(uri, false); err == nil {
 			t.Errorf("uriToPath(%q) should fail", uri)
+		}
+	}
+}
+
+func TestURIKeySameFile(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "a b.go")
+	if err := os.WriteFile(f, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	real := RealPath(f)
+	if URIKey(PathToURI(f)) != URIKey(PathToURI(real)) {
+		t.Errorf("%s and its real path %s have different keys", f, real)
+	}
+	if !SamePath(f, real) {
+		t.Errorf("SamePath(%s, %s) is false", f, real)
+	}
+	if SamePath(f, filepath.Join(dir, "other.go")) {
+		t.Error("two different files are the same path")
+	}
+	if runtime.GOOS == "windows" && len(real) > 2 && real[1] == ':' {
+		// A server that lower-cases the drive and escapes the colon.
+		alt := "file:///" + strings.ToLower(real[:1]) + "%3A" + strings.ReplaceAll(real[2:], `\`, "/")
+		alt = strings.ReplaceAll(alt, " ", "%20")
+		if URIKey(alt) != URIKey(PathToURI(f)) {
+			t.Errorf("%s and %s have different keys", alt, PathToURI(f))
+		}
+	}
+}
+
+// On Windows, a short (8.3) name in a path is sent in its long form. The CI
+// runner's temp folder is C:\Users\RUNNER~1\..., which shows it.
+func TestPathToURILongName(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("short names are a Windows thing")
+	}
+	dir := t.TempDir()
+	if !strings.Contains(dir, "~") {
+		t.Skip("the temp folder has no short name here: " + dir)
+	}
+	for _, p := range []string{dir, filepath.Join(dir, "not-written-yet.go")} {
+		if u := PathToURI(p); strings.Contains(u, "~") {
+			t.Errorf("PathToURI(%s) = %s, still a short name", p, u)
+		}
+	}
+}
+
+// longPath expands the part of a path that exists and keeps the rest. On
+// macOS the temp folder is behind a symbolic link (/var is /private/var),
+// which EvalSymlinks resolves the same way it expands short names on Windows.
+func TestLongPathMissingTail(t *testing.T) {
+	dir := t.TempDir()
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		dir:                                  real,
+		filepath.Join(dir, "a"):              filepath.Join(real, "a"),
+		filepath.Join(dir, "a", "b", "c.go"): filepath.Join(real, "a", "b", "c.go"),
+	}
+	for in, want := range cases {
+		if got := longPath(in); got != want {
+			t.Errorf("longPath(%s) = %s, want %s", in, got, want)
 		}
 	}
 }

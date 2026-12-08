@@ -68,7 +68,16 @@ func (m Mirrors) Remove(id string) error {
 // (the first folder below Root). Locations a server returns in a mirror map
 // back to that scratch's tab.
 func (m Mirrors) Owner(path string) (id string, ok bool) {
-	rel, err := filepath.Rel(m.Root, path)
+	if id, ok := m.owner(m.Root, path); ok {
+		return id, true
+	}
+	// The server may write the path in another form (a short Windows name
+	// expanded, a symbolic link resolved): compare the real paths.
+	return m.owner(RealPath(m.Root), RealPath(path))
+}
+
+func (m Mirrors) owner(root, path string) (id string, ok bool) {
+	rel, err := filepath.Rel(root, path)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
 	}
