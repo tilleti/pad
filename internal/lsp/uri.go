@@ -103,14 +103,9 @@ func uriToPath(uri string, windows bool) (string, error) {
 }
 
 // RealPath resolves symbolic links in p and, on Windows, expands short (8.3)
-// names such as RUNNER~1 to their long form. A path that cannot be resolved
-// (it does not exist) comes back cleaned but otherwise unchanged.
-func RealPath(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
-	}
-	return filepath.Clean(p)
-}
+// names such as RUNNER~1 to their long form. For a path that does not exist
+// yet, its longest existing ancestor is resolved and the rest kept.
+func RealPath(p string) string { return filepath.Clean(longPath(p)) }
 
 // URIKey turns a file: URI into a key that is equal for two URIs naming the
 // same file, however each side wrote it. Servers differ: on Windows one may
