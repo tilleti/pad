@@ -13,11 +13,11 @@ Last updated: 2026-12-07. Read this first when resuming; then `docs/decisions.md
 | 2 | LSP protocol layer, fake server | Merged (#55) |
 | 3 | Server manager, scratch mirrors, Show Servers | Merged (#56) |
 | 4 | Diagnostics, Problems list | Merged (#57) |
-| 5 | Hover, Go to Definition, Go Back | In review (#58) |
-| 6 | Completion | In review |
-| 7 | Spell checking (built-in, Harper) | In review |
-| 8 | Real-server CI, LSP crash test | In review |
-| 9 | Key check (D-76), key bindings, `docs/lsp.md`, README, STATUS | In review |
+| 5 | Hover, Go to Definition, Go Back | Merged (#58) |
+| 6 | Completion | Merged (#59) |
+| 7 | Spell checking (built-in, Harper) | Merged (#61) |
+| 8 | Real-server CI, LSP crash test; Windows path fixes (short names, `c%3A` URIs) | Merged (#60) |
+| 9 | Key check (D-76), key bindings, `docs/lsp.md`, README, STATUS | In review (#62) |
 
 Owner's Mac has every table server installed except jdtls and csharp-ls (2026-12-07); Harper is installed too.
 
@@ -28,7 +28,7 @@ Owner's Mac has every table server installed except jdtls and csharp-ls (2026-12
 3. Spelling with nothing installed, suggestions, personal dictionary; Harper used when installed: met by tests (Harper by a fake server). **Owner: try with the real `harper-ls`.**
 4. `settings.toml` overrides or adds a server, turns LSP or spelling off, defines named pools; a broken file never stops PAD: met (tests).
 5. Other table languages by hand on macOS: **not done yet; owner's checklist below.** Java and C# best effort.
-6. Every new action in the palette; performance targets; CI green on three OSes: met locally; CI to confirm on the PRs.
+6. Every new action in the palette; performance targets; CI green on three OSes: met (#54 to #61 green on Windows, macOS and Ubuntu, including the real-server step).
 7. Owner dogfoods for about a week: **pending.**
 
 ### Hand checks on macOS (owner)
