@@ -17,23 +17,37 @@ import (
 // runneradmin): gopls refuses a workspace folder written with a short name,
 // and servers report files by their long names.
 func PathToURI(path string) string {
-	if runtime.GOOS == "windows" {
-		path = longPath(path)
-	}
-	return pathToURI(path, runtime.GOOS == "windows")
+	return pathToURI(LongPath(path), runtime.GOOS == "windows")
 }
 
-// longPath expands short (8.3) names in p. EvalSymlinks does that on Windows
-// but needs the file to exist; for a file not written yet, its folder is
-// expanded instead. A path that cannot be expanded is returned unchanged.
+// LongPath expands short (8.3) names in p on Windows; elsewhere it returns p.
+// EvalSymlinks does the expanding but needs the path to exist, so the
+// longest existing ancestor is expanded and the rest joined back on (a
+// mirror folder may not be written yet). A path that cannot be expanded is
+// returned unchanged.
+func LongPath(p string) string {
+	if runtime.GOOS != "windows" {
+		return p
+	}
+	return longPath(p)
+}
+
 func longPath(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
+	rest := ""
+	for dir := filepath.Clean(p); ; {
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			if rest == "" {
+				return r
+			}
+			return filepath.Join(r, rest)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = parent
 	}
-	if r, err := filepath.EvalSymlinks(filepath.Dir(p)); err == nil {
-		return filepath.Join(r, filepath.Base(p))
-	}
-	return p
 }
 
 // URIToPath is the reverse: it decodes a file: URI to a native absolute path.

@@ -91,3 +91,24 @@ func TestPathToURILongName(t *testing.T) {
 		}
 	}
 }
+
+// longPath expands the part of a path that exists and keeps the rest. On
+// macOS the temp folder is behind a symbolic link (/var is /private/var),
+// which EvalSymlinks resolves the same way it expands short names on Windows.
+func TestLongPathMissingTail(t *testing.T) {
+	dir := t.TempDir()
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		dir:                                  real,
+		filepath.Join(dir, "a"):              filepath.Join(real, "a"),
+		filepath.Join(dir, "a", "b", "c.go"): filepath.Join(real, "a", "b", "c.go"),
+	}
+	for in, want := range cases {
+		if got := longPath(in); got != want {
+			t.Errorf("longPath(%s) = %s, want %s", in, got, want)
+		}
+	}
+}
