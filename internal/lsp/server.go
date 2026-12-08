@@ -481,13 +481,30 @@ func codeString(raw json.RawMessage) string {
 	return string(raw)
 }
 
+// docLocked finds a document PAD sent by the URI a server wrote for it: the
+// same URI, or failing that the same file written another way (on Windows a
+// server may send file:///c%3A/... for file:///C:/...; see URIKey). It
+// returns PAD's URI. s.mu must be held.
+func (s *Server) docLocked(uri string) (string, *docEntry) {
+	if e := s.docs[uri]; e != nil {
+		return uri, e
+	}
+	key := URIKey(uri)
+	for u, e := range s.docs {
+		if URIKey(u) == key {
+			return u, e
+		}
+	}
+	return uri, nil
+}
+
 // onDiagnostics runs on the connection's reading goroutine.
 func (s *Server) onDiagnostics(p PublishDiagnosticsParams) {
 	if s.opt.Callbacks.Diagnostics == nil {
 		return
 	}
 	s.mu.Lock()
-	e := s.docs[p.URI]
+	uri, e := s.docLocked(p.URI)
 	var hist []sentVersion
 	if e != nil {
 		hist = append(hist, e.hist...)
@@ -508,7 +525,7 @@ func (s *Server) onDiagnostics(p PublishDiagnosticsParams) {
 			return // too old to convert; a newer answer follows the newer text
 		}
 	}
-	s.opt.Callbacks.Diagnostics(DiagnosticsUpdate{URI: p.URI, Tag: sv.tag, Items: s.convert(p.Diagnostics, sv.lines)})
+	s.opt.Callbacks.Diagnostics(DiagnosticsUpdate{URI: uri, Tag: sv.tag, Items: s.convert(p.Diagnostics, sv.lines)})
 }
 
 // schedulePull asks for the document's diagnostics a little after its last
