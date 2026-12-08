@@ -297,3 +297,22 @@ Run by the owner with `go run ./spikes/keyinput -guided -set split` (macOS, Opti
 | Ctrl+] | OK | OK | OK |
 
 Result: only Alt+O and Ctrl+] reach PAD in all three. Bound as Focus Next Pane and Split Right (D-70). Windows Terminal and Linux terminals not tested.
+
+## LSP key candidates (Phase 4, 2026-12-07)
+
+Run by the owner with `go run ./spikes/keyinput -guided -set lsp` (macOS, Option as Meta on).
+
+| Key | Ghostty (kitty) | VS Code (kitty) | Terminal.app (legacy) |
+|---|---|---|---|
+| Ctrl+Space | OK | MISSING | OK |
+| F12 | OK | OK | OK |
+| Alt+D | OK | OK | OK |
+| Alt+- | OK | MERGED (Alt+`–`) | OK |
+| Alt+, | OK | MERGED (Alt+`≤`) | OK |
+| Alt+K | OK | OK | OK |
+| Alt+H | OK | OK | OK |
+| F8 | MERGED (a stray Meta+c event, then F8) | OK | OK |
+| Shift+F8 | OK | OK | MERGED (arrives as F16) |
+| Alt+E | OK | OK | MERGED (Ctrl+E) |
+
+Result (D-76): bound F12 (definition), Alt+K (hover), F8 (next problem), Shift+F8 (previous problem), Alt+- (go back) and Ctrl+Space (complete). The merged cases that are still recognisable are folded in `internal/term`: Alt+`–` (en dash, only with Alt) is Alt+-, F16 is Shift+F8, and a legacy NUL byte is Ctrl+Space. The stray Meta+c in Ghostty does nothing in PAD. Ctrl+Space is not available in VS Code, where completion is automatic anyway. Alt+, and Alt+E are never bound; Alt+D and Alt+H work everywhere but are unused. Windows Terminal and Linux terminals not tested.

@@ -180,3 +180,26 @@ func TestCtrlRightBracketForms(t *testing.T) {
 		}
 	}
 }
+
+// TestLanguageKeyAliases: D-76. Terminal.app's Shift+F8 arrives as F16,
+// VS Code's Alt+- as Alt+en dash, legacy Ctrl+Space as NUL.
+func TestLanguageKeyAliases(t *testing.T) {
+	for _, w := range []struct {
+		name string
+		ev   tcell.Event
+		want api.KeyEvent
+	}{
+		{"F16", tcell.NewEventKey(tcell.KeyF16, "", 0), api.KeyEvent{Key: api.KeyF8, Mods: api.ModShift}},
+		{"F8", tcell.NewEventKey(tcell.KeyF8, "", 0), api.KeyEvent{Key: api.KeyF8}},
+		{"Shift+F8", tcell.NewEventKey(tcell.KeyF8, "", tcell.ModShift), api.KeyEvent{Key: api.KeyF8, Mods: api.ModShift}},
+		{"Alt+en dash", tcell.NewEventKey(tcell.KeyRune, "–", tcell.ModAlt), api.KeyEvent{Key: api.KeyRune, Text: "-", Mods: api.ModAlt}},
+		{"Alt+-", tcell.NewEventKey(tcell.KeyRune, "-", tcell.ModAlt), api.KeyEvent{Key: api.KeyRune, Text: "-", Mods: api.ModAlt}},
+		{"en dash typed", tcell.NewEventKey(tcell.KeyRune, "–", 0), api.KeyEvent{Key: api.KeyRune, Text: "–"}},
+		{"NUL", tcell.NewEventKey(tcell.KeyNUL, "", tcell.ModCtrl), api.KeyEvent{Key: api.KeyRune, Text: " ", Mods: api.ModCtrl}},
+		{"Ctrl+Space kitty", tcell.NewEventKeyEx(tcell.KeyRune, " ", tcell.ModCtrl, true, 0, 1), api.KeyEvent{Key: api.KeyRune, Text: " ", Mods: api.ModCtrl}},
+	} {
+		if got := conv(t, w.ev); got != w.want {
+			t.Errorf("%s = %#v, want %#v", w.name, got, w.want)
+		}
+	}
+}

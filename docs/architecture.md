@@ -61,7 +61,11 @@ Plain scan over pool files first; project/folder search with the same engine. **
 
 ## Highlighting and LSP
 
-Chroma for highlighting at first. **[Decided: D-12]** LSP client talks to external language servers; scratches are real files with a language extension so servers and highlighting work uniformly. Which languages first is **[Open]**. Pure-Go tree-sitter is a possible later upgrade, **[Open]**.
+Chroma for highlighting. **[Decided: D-12]**
+
+The LSP client (`internal/lsp`, **[Decided: D-73]**) is written on the standard library: JSON-RPC over stdio with `Content-Length` framing, hand-written types for the messages used, UTF-8/UTF-16 position conversion, and a fake server (`lsptest`) for tests. The server manager (`internal/app`) holds a built-in table of about a dozen languages (`internal/lsp/table.go`), finds commands on `PATH` (never installs), starts one process per language and project root after the first frame, restarts crashes (3 in 5 minutes), stops idle servers after 60 s, and on quit saves first and kills what is left after 500 ms. Nothing on the UI goroutine waits for a server: edits are queued and sent in coalesced `didChange` messages, answers return through the workspace results channel. Scratches are shown to servers through machine-local mirror files (`<state>/lsp/scratch/`), so each is its own project. Diagnostics from every source (servers, spelling) are merged into one list per tab and mapped through later edits by the buffer's edit log. Hover, definition, completion and the Problems list are in `internal/ui`.
+
+Spell checking (`internal/spell`, **[Decided: D-74]**) is a pure-Go checker over an embedded SCOWL word list; when `harper-ls` is found it runs as one more server and replaces it. The personal dictionary is a file in the config folder. Settings (`internal/config`, **[Decided: D-75]**) are a hand-edited `settings.toml`, read but never written, with named pools and per-pool overrides. Pure-Go tree-sitter is a possible later upgrade, **[Open]**.
 
 ## Text buffer
 
