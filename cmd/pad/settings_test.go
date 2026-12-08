@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/tilleti/pad/internal/lsp/lsptest"
 	"github.com/tilleti/pad/internal/term/api"
 )
 
@@ -13,6 +14,9 @@ import (
 // which inherit the environment) at an empty config folder, so a developer's
 // real settings.toml never leaks into a test.
 func TestMain(m *testing.M) {
+	// When a language server is configured to be this test binary
+	// (PAD_FAKE_LSP=1), act as the fake server and exit.
+	lsptest.MaybeRunServer()
 	dir, err := os.MkdirTemp("", "pad-config-test")
 	if err != nil {
 		panic(err)

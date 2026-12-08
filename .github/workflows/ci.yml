@@ -46,6 +46,29 @@ jobs:
           PAD_PERF: "1"
         run: go test -count=1 -p 1 -run 'Performance' -v ./internal/... | grep -E '^(=== RUN|--- |ok|FAIL|PASS)|_test.go'
 
+      # Real language servers (Phase 4): the app's LSP tests run against gopls
+      # and basedpyright instead of the fake server. Pinned for reproducibility;
+      # bump on purpose. basedpyright's pip package brings its own Node
+      # (nodejs-wheel-binaries), so no separate Node setup is needed.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: real language servers
+        env:
+          PAD_REAL_LSP: "1"
+        run: |
+          go install golang.org/x/tools/gopls@v0.24.0
+          # gopls lands in $GOPATH/bin; put it on PATH for this step (on
+          # Windows, bash needs the /c/... form of the path).
+          gobin="$(go env GOPATH)/bin"
+          if command -v cygpath >/dev/null 2>&1; then gobin="$(cygpath -u "$gobin")"; fi
+          export PATH="$gobin:$PATH"
+          gopls version
+          python -m pip install basedpyright==1.39.10
+          basedpyright-langserver --version || true
+          go test -count=1 -run 'RealLSP' -v ./internal/app/
+
       - name: cross-build
         if: runner.os == 'Linux'
         run: |

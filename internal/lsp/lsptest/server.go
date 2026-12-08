@@ -113,6 +113,9 @@ type Config struct {
 	// sleeping) during initialize and write its pid to this file: for tests
 	// of killing a whole process tree. Subprocess only.
 	SpawnChild string `json:",omitempty"`
+	// PidFile receives the server's own process id during initialize, so a
+	// test can check that the process is gone. Subprocess only.
+	PidFile string `json:",omitempty"`
 	// StderrText is written to stderr during initialize.
 	StderrText string `json:",omitempty"`
 }
@@ -567,6 +570,9 @@ func (s *Server) request(ctx context.Context, m inMsg) {
 		s.mu.Unlock()
 		if s.cfg.StderrText != "" {
 			fmt.Fprintln(os.Stderr, s.cfg.StderrText)
+		}
+		if s.cfg.PidFile != "" && s.exitFunc != nil {
+			os.WriteFile(s.cfg.PidFile, []byte(strconv.Itoa(os.Getpid())), 0o644)
 		}
 		if s.cfg.SpawnChild != "" && s.exitFunc != nil {
 			cmd := exec.Command(os.Args[0])
