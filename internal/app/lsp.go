@@ -297,7 +297,7 @@ func (ws *Workspace) lspStart(ls *lspServer, cmd []string) {
 	log.Printf("starting %s for %s", strings.Join(cmd, " "), ls.root)
 	opt := lsp.ServerOptions{
 		Name: name, Command: cmd, Env: env, Dir: dir,
-		RootURI: lsp.PathToURI(ls.root), InitOptions: sp.InitOptions,
+		RootURI: lsp.PathToURI(ls.root), InitOptions: ws.lspInitOptions(sp),
 		InitTimeout: timeout, Log: log, Cancel: inst.stop,
 		Callbacks: lsp.Callbacks{
 			Diagnostics: func(u lsp.DiagnosticsUpdate) {
@@ -360,7 +360,7 @@ func (ws *Workspace) lspCrashed(ls *lspServer, inst *lspInst, err error) {
 		ls.inst = nil
 	}
 	for d := range ls.docs {
-		if ds := d.lsp; ds != nil {
+		if ds := dsFor(d, ls); ds != nil {
 			ds.inst, ds.opened, ds.dirty = nil, false, false
 		}
 	}
@@ -412,7 +412,7 @@ func (ws *Workspace) lspStopInstance(ls *lspServer) {
 	}
 	ls.inst, ls.pending = nil, nil
 	for d := range ls.docs {
-		if ds := d.lsp; ds != nil {
+		if ds := dsFor(d, ls); ds != nil {
 			ds.inst, ds.opened, ds.dirty = nil, false, false
 		}
 	}
@@ -455,8 +455,10 @@ func (ws *Workspace) lspDeadline() (t time.Time, ok bool) {
 		}
 	}
 	for _, d := range ws.docs {
-		if ds := d.lsp; ds != nil && ds.dirty {
-			consider(ds.dirtyAt.Add(LSPFlushDelay))
+		for _, ds := range []*lspDoc{d.lsp, d.lspX} {
+			if ds != nil && ds.dirty {
+				consider(ds.dirtyAt.Add(LSPFlushDelay))
+			}
 		}
 	}
 	for _, ls := range st.servers {

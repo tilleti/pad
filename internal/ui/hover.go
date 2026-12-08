@@ -82,7 +82,7 @@ func (a *App) codeError(err error) {
 // answer arriving then is dropped rather than shown on top of it).
 func (a *App) modalOpen() bool {
 	return a.menu != nil || a.pal != nil || a.pick != nil || a.prompt != nil ||
-		a.sv != nil || a.rv != nil || a.fsrch != nil || a.dp != nil
+		a.sv != nil || a.rv != nil || a.fsrch != nil || a.dp != nil || a.spk != nil
 }
 
 // hoverKey handles a key while the box is open and reports whether it was

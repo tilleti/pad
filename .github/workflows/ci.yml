@@ -79,7 +79,7 @@ jobs:
       - name: no tcell in core
         if: runner.os == 'Linux'
         run: |
-          for p in buffer pool store state search app ui clipboard config lsp lsp/lsptest; do
+          for p in buffer pool store state search app ui clipboard config lsp lsp/lsptest spell; do
             if go list -deps ./internal/$p | grep -q gdamore/tcell; then
               echo "internal/$p imports tcell"
               exit 1

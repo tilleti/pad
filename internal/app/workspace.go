@@ -78,6 +78,7 @@ type Workspace struct {
 	set            settingsState // settings.toml, see settings.go
 	watch          watchState    // fsnotify + external-change checks, see watch.go
 	lsp            lspState      // language servers, see lsp.go
+	spell          spellState    // spell checking, see spell.go
 
 	hist    *history.Store // local history, see history.go
 	histMu  sync.Mutex     // serializes this process's history writers
@@ -767,6 +768,9 @@ func (ws *Workspace) NextDeadline() (t time.Time, ok bool) {
 	if dl, has := ws.lspDeadline(); has && (!ok || dl.Before(t)) {
 		t, ok = dl, true
 	}
+	if dl, has := ws.spellDeadline(); has && (!ok || dl.Before(t)) {
+		t, ok = dl, true
+	}
 	return t, ok
 }
 
@@ -792,6 +796,7 @@ func (ws *Workspace) Tick() {
 		ws.launch(&ws.sess.inflight, ws.sessionTask())
 	}
 	ws.lspTick(now)
+	ws.spellTick(now)
 }
 
 // Results delivers the outcomes of background writes: the event loop receives
@@ -865,7 +870,8 @@ func (ws *Workspace) Flush() {
 func (ws *Workspace) Shutdown() error {
 	ws.lspClosing()
 	ws.stopWatching()
-	ws.Flush()       // everything is saved first (invariant 1) ...
+	ws.Flush() // everything is saved first (invariant 1) ...
+	ws.spellShutdown()
 	ws.lspShutdown() // ... then the language servers are asked to exit, within 500 ms in all
 	return ws.lock.Release()
 }

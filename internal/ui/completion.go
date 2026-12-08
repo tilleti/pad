@@ -107,7 +107,7 @@ func (a *App) Tick() {
 func (a *App) cmpFocus() bool {
 	return a.menu == nil && a.pal == nil && a.pick == nil && a.prompt == nil &&
 		a.sv == nil && a.rv == nil && a.fsrch == nil && a.find.bar == nil &&
-		a.pv == nil && a.dp == nil
+		a.pv == nil && a.dp == nil && a.spk == nil
 }
 
 // cmpAllowed reports whether a request may be made for d now.

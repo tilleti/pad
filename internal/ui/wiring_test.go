@@ -109,7 +109,7 @@ func TestPaletteReachesEveryCommand(t *testing.T) {
 	}
 	// A guard against a crowded list (D-59): Phase 3 adds pane, history, reload
 	// and toggle commands, so the cap moved from 60 to 80.
-	if len(listed) < 20 || len(listed) > 80 {
+	if len(listed) < 20 || len(listed) > 90 {
 		t.Errorf("full list has %d commands", len(listed))
 	}
 }

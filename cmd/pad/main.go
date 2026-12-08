@@ -89,7 +89,10 @@ func edit(poolFlag string, files []string) (err error) {
 		opts.OSC52 = c.SetClipboard
 	}
 	a := ui.NewApp(ws)
-	a.AfterFirstDraw = ws.StartLSP
+	a.AfterFirstDraw = func() {
+		ws.StartLSP()
+		ws.StartSpell()
+	}
 	a.SetClipboard(clipboard.New(opts))
 	a.SetPoolName(dirs.PoolLabel()) // "" for the platform default (P3-12)
 	return ui.Run(screen, a)

@@ -29,6 +29,19 @@ type lspDoc struct {
 	dirtyAt time.Time // when the first of them was seen
 
 	diag LSPDiagnostics
+
+	extra bool // the second attachment (Doc.lspX): Harper
+}
+
+// dsFor is the state of d's attachment to ls (primary or second), or nil.
+func dsFor(d *Doc, ls *lspServer) *lspDoc {
+	if d.lsp != nil && d.lsp.ls == ls {
+		return d.lsp
+	}
+	if d.lspX != nil && d.lspX.ls == ls {
+		return d.lspX
+	}
+	return nil
 }
 
 // lspRootCache remembers the project root found for a folder and language, so
@@ -109,6 +122,11 @@ func (ws *Workspace) lspReconcileAll() {
 
 // lspReconcile makes d's attachment match what it should be.
 func (ws *Workspace) lspReconcile(d *Doc) {
+	ws.lspReconcilePrimary(d)
+	ws.harperReconcile(d)
+}
+
+func (ws *Workspace) lspReconcilePrimary(d *Doc) {
 	ds := ws.lspDocOf(d)
 	w, ok := ws.lspWanted(d, ds)
 	if ds.ls != nil && (!ok || ds.ls.key != w.spec.Key || ds.ls.root != w.root || ds.uri != w.uri) {
@@ -137,7 +155,11 @@ func (ws *Workspace) lspReconcile(d *Doc) {
 
 // lspDetach takes d off its server (didClose) and forgets its diagnostics.
 func (ws *Workspace) lspDetach(d *Doc) {
-	ds := d.lsp
+	ws.lspDetachDS(d, d.lsp)
+}
+
+// lspDetachDS detaches one attachment of d (ds is d.lsp or d.lspX).
+func (ws *Workspace) lspDetachDS(d *Doc, ds *lspDoc) {
 	if ds == nil || ds.ls == nil {
 		return
 	}
@@ -157,6 +179,11 @@ func (ws *Workspace) lspDetach(d *Doc) {
 	}
 	ds.ls, ds.inst, ds.uri, ds.mirror, ds.opened = nil, nil, "", "", false
 	ds.dirty = false
+	if ds.extra {
+		ws.setProblems(d, HarperSource, 0, nil)
+		ws.lspDiagChanged(d)
+		return
+	}
 	if len(ds.diag.Items) > 0 || ds.diag.Version != 0 {
 		ws.lsp.diagGen++
 		ds.diag = LSPDiagnostics{Gen: ws.lsp.diagGen}
@@ -166,8 +193,9 @@ func (ws *Workspace) lspDetach(d *Doc) {
 
 // lspDocGone is called when tab d closes.
 func (ws *Workspace) lspDocGone(d *Doc) {
-	if ws.lsp.on && d.lsp != nil {
-		ws.lspDetach(d)
+	if ws.lsp.on {
+		ws.lspDetachDS(d, d.lsp)
+		ws.lspDetachDS(d, d.lspX)
 	}
 }
 
@@ -232,7 +260,7 @@ func (ws *Workspace) lspSendOpen(d *Doc, ds *lspDoc, langID string) {
 	lines := lspSnapshot(d.Buf)
 	if lines == nil {
 		ds.big = true
-		ws.lspDetach(d)
+		ws.lspDetachDS(d, ds)
 		return
 	}
 	v := d.Buf.Version()
@@ -243,7 +271,11 @@ func (ws *Workspace) lspSendOpen(d *Doc, ds *lspDoc, langID string) {
 
 // lspFlushDue sends d's edits when they have waited LSPFlushDelay.
 func (ws *Workspace) lspFlushDue(d *Doc, now time.Time) {
-	ds := d.lsp
+	ws.lspFlushDS(d, d.lsp, now)
+	ws.lspFlushDS(d, d.lspX, now)
+}
+
+func (ws *Workspace) lspFlushDS(d *Doc, ds *lspDoc, now time.Time) {
 	if ds == nil || !ds.opened || ds.inst == nil || ds.ls == nil || ds.ls.inst != ds.inst {
 		return
 	}
@@ -256,7 +288,7 @@ func (ws *Workspace) lspFlushDue(d *Doc, now time.Time) {
 	lines := lspSnapshot(d.Buf)
 	if lines == nil {
 		ds.big = true
-		ws.lspDetach(d)
+		ws.lspDetachDS(d, ds)
 		return
 	}
 	v := d.Buf.Version()
@@ -267,11 +299,15 @@ func (ws *Workspace) lspFlushDue(d *Doc, now time.Time) {
 // lspSaved is called after a successful save of d (explicit or autosave): the
 // server gets didSave, and a scratch's mirror is rewritten first.
 func (ws *Workspace) lspSaved(d *Doc) {
-	ds := d.lsp
+	ws.lspSavedDS(d, d.lsp)
+	ws.lspSavedDS(d, d.lspX)
+}
+
+func (ws *Workspace) lspSavedDS(d *Doc, ds *lspDoc) {
 	if !ws.lsp.on || ws.lsp.closing || ds == nil || ds.ls == nil {
 		return
 	}
-	if ds.mirrorFailed && d.Kind == Scratch {
+	if ds.mirrorFailed && d.Kind == Scratch && !ds.extra {
 		ds.mirrorFailed = false // try the mirror again
 		return
 	}
@@ -288,7 +324,7 @@ func (ws *Workspace) lspSaved(d *Doc) {
 		inst.srv.Save(uri, v, lines)
 		ds.sentVer, ds.dirty = v, false
 	}
-	if d.Kind != Scratch {
+	if d.Kind != Scratch || ds.extra { // the second attachment has no mirror of its own
 		send()
 		return
 	}
@@ -356,7 +392,12 @@ func (ws *Workspace) lspDiagnostics(ls *lspServer, inst *lspInst, u lsp.Diagnost
 		ws.lspLog(ls.key).Printf("diagnostics for a document that is not open: %s", u.URI)
 		return
 	}
-	if d.lsp == nil || d.lsp.ls != ls || d.lsp.inst != inst {
+	ds := dsFor(d, ls)
+	if ds == nil || ds.inst != inst {
+		return
+	}
+	if ds.extra {
+		ws.harperDiagnostics(d, u)
 		return
 	}
 	ws.lsp.diagGen++
@@ -378,7 +419,7 @@ func (ws *Workspace) lspDiagnostics(ls *lspServer, inst *lspInst, u lsp.Diagnost
 			out.Hints++
 		}
 	}
-	d.lsp.diag = out
+	ds.diag = out
 	ws.lspDiagChanged(d)
 }
 
