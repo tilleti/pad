@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -241,6 +242,9 @@ func (ws *Workspace) lspTarget(l lsp.Location, enc lsp.Encoding) (LSPTarget, boo
 				}
 			}
 		}
+		if t.Doc == nil {
+			t.Path = ws.lspPADPath(path)
+		}
 	}
 	// Lines of the target's text: the open tab's, else the file's.
 	var lines []string
@@ -393,4 +397,22 @@ func lspDocText(raw json.RawMessage) string {
 		return m.Value
 	}
 	return ""
+}
+
+// lspPADPath writes a path a server sent the way PAD writes it. PAD sends
+// long Windows names (lsp.LongPath), so a file under a server's root comes
+// back as C:\Users\runneradmin\... where PAD's root is C:\Users\RUNNER~1\...:
+// the root's prefix is put back, so the file opens as the same tab PAD would
+// open for it. Other paths are returned unchanged.
+func (ws *Workspace) lspPADPath(path string) string {
+	for _, ls := range ws.lsp.servers {
+		long := lsp.LongPath(ls.root)
+		if long == ls.root {
+			continue
+		}
+		if rel, err := filepath.Rel(long, path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return filepath.Join(ls.root, rel)
+		}
+	}
+	return path
 }

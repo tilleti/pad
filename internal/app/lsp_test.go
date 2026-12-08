@@ -1059,7 +1059,7 @@ func TestLSPDefinitionMapsMirrorsAndFiles(t *testing.T) {
 	}
 	t2, ok := ws.LSPLocate(locs[1], lsp.UTF16)
 	// "func 日本() {}": 日本 is columns 5..7 in UTF-16 and bytes 5..11.
-	if !ok || t2.Path != other || t2.Doc != nil || t2.ScratchID != "" || t2.Start.Col != 5 || t2.End.Col != 11 || !strings.Contains(t2.LineText, "日本") {
+	if !ok || !lsp.SamePath(t2.Path, other) || t2.Doc != nil || t2.ScratchID != "" || t2.Start.Col != 5 || t2.End.Col != 11 || !strings.Contains(t2.LineText, "日本") {
 		t.Errorf("file target %+v", t2)
 	}
 	// A mirror of a scratch whose tab is closed maps to its pool file.

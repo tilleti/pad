@@ -12,7 +12,43 @@ import (
 // servers expect it: "/home/me/a b.go" is "file:///home/me/a%20b.go" and
 // "C:\src\a.go" is "file:///C:/src/a.go". Anything outside the unreserved
 // characters is percent-encoded (UTF-8 bytes included).
-func PathToURI(path string) string { return pathToURI(path, runtime.GOOS == "windows") }
+//
+// On Windows the path is first expanded to its long form (RUNNER~1 becomes
+// runneradmin): gopls refuses a workspace folder written with a short name,
+// and servers report files by their long names.
+func PathToURI(path string) string {
+	return pathToURI(LongPath(path), runtime.GOOS == "windows")
+}
+
+// LongPath expands short (8.3) names in p on Windows; elsewhere it returns p.
+// EvalSymlinks does the expanding but needs the path to exist, so the
+// longest existing ancestor is expanded and the rest joined back on (a
+// mirror folder may not be written yet). A path that cannot be expanded is
+// returned unchanged.
+func LongPath(p string) string {
+	if runtime.GOOS != "windows" {
+		return p
+	}
+	return longPath(p)
+}
+
+func longPath(p string) string {
+	rest := ""
+	for dir := filepath.Clean(p); ; {
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			if rest == "" {
+				return r
+			}
+			return filepath.Join(r, rest)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(dir), rest)
+		dir = parent
+	}
+}
 
 // URIToPath is the reverse: it decodes a file: URI to a native absolute path.
 // Servers differ in how they write Windows paths (file:///c%3A/x or
@@ -67,14 +103,9 @@ func uriToPath(uri string, windows bool) (string, error) {
 }
 
 // RealPath resolves symbolic links in p and, on Windows, expands short (8.3)
-// names such as RUNNER~1 to their long form. A path that cannot be resolved
-// (it does not exist) comes back cleaned but otherwise unchanged.
-func RealPath(p string) string {
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		return r
-	}
-	return filepath.Clean(p)
-}
+// names such as RUNNER~1 to their long form. For a path that does not exist
+// yet, its longest existing ancestor is resolved and the rest kept.
+func RealPath(p string) string { return filepath.Clean(longPath(p)) }
 
 // URIKey turns a file: URI into a key that is equal for two URIs naming the
 // same file, however each side wrote it. Servers differ: on Windows one may

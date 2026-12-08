@@ -74,3 +74,41 @@ func TestURIKeySameFile(t *testing.T) {
 		}
 	}
 }
+
+// On Windows, a short (8.3) name in a path is sent in its long form. The CI
+// runner's temp folder is C:\Users\RUNNER~1\..., which shows it.
+func TestPathToURILongName(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("short names are a Windows thing")
+	}
+	dir := t.TempDir()
+	if !strings.Contains(dir, "~") {
+		t.Skip("the temp folder has no short name here: " + dir)
+	}
+	for _, p := range []string{dir, filepath.Join(dir, "not-written-yet.go")} {
+		if u := PathToURI(p); strings.Contains(u, "~") {
+			t.Errorf("PathToURI(%s) = %s, still a short name", p, u)
+		}
+	}
+}
+
+// longPath expands the part of a path that exists and keeps the rest. On
+// macOS the temp folder is behind a symbolic link (/var is /private/var),
+// which EvalSymlinks resolves the same way it expands short names on Windows.
+func TestLongPathMissingTail(t *testing.T) {
+	dir := t.TempDir()
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		dir:                                  real,
+		filepath.Join(dir, "a"):              filepath.Join(real, "a"),
+		filepath.Join(dir, "a", "b", "c.go"): filepath.Join(real, "a", "b", "c.go"),
+	}
+	for in, want := range cases {
+		if got := longPath(in); got != want {
+			t.Errorf("longPath(%s) = %s, want %s", in, got, want)
+		}
+	}
+}
