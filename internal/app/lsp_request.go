@@ -232,6 +232,15 @@ func (ws *Workspace) lspTarget(l lsp.Location, enc lsp.Encoding) (LSPTarget, boo
 		}
 	} else {
 		t.Doc = ws.docByPath(path)
+		if t.Doc == nil {
+			// The server may write the path another way (lsp.URIKey).
+			for _, d := range ws.docs {
+				if d.Kind == File && lsp.SamePath(d.Path, path) {
+					t.Doc, t.Path = d, d.Path
+					break
+				}
+			}
+		}
 	}
 	// Lines of the target's text: the open tab's, else the file's.
 	var lines []string

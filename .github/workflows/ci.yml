@@ -67,7 +67,7 @@ jobs:
           gopls version
           python -m pip install basedpyright==1.39.10
           basedpyright-langserver --version || true
-          go test -count=1 -run 'RealLSP' -v ./internal/app/ | grep -E '^(=== RUN|--- |ok|FAIL|PASS)|_test.go'
+          go test -count=1 -run 'RealLSP' -v ./internal/app/
 
       - name: cross-build
         if: runner.os == 'Linux'
